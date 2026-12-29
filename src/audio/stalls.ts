@@ -21,3 +21,48 @@ export class StallCounter {
     this.#last = { wallMs, audioSeconds };
   }
 }
+
+/**
+ * The part of Chrome's `AudioContext.playbackStats` used here. An underrun is a
+ * moment when the speakers wanted audio that wasn't ready. Durations are in
+ * seconds. Chrome updates the values in place, about once a second.
+ */
+export interface PlaybackStats {
+  readonly underrunEvents: number;
+  readonly underrunDuration: number;
+}
+
+/**
+ * Counts interruptions from Chrome's own record of lost audio, starting from
+ * the statistics given. Unlike `StallCounter`, it also sees dropouts so short
+ * that the audio clock has caught up by the next sample.
+ */
+export class UnderrunCounter {
+  #before: number;
+  #events: number;
+  #lost = 0;
+  #count = 0;
+  #interrupted = false;
+
+  constructor(stats: PlaybackStats) {
+    this.#before = stats.underrunDuration;
+    this.#events = stats.underrunEvents;
+  }
+
+  /** One dropout makes several underruns, so those in the same or adjacent samples count once. */
+  get count(): number {
+    return this.#count;
+  }
+
+  get lostSeconds(): number {
+    return this.#lost;
+  }
+
+  sample({ underrunEvents, underrunDuration }: PlaybackStats): void {
+    const more = underrunEvents > this.#events;
+    if (more && !this.#interrupted) this.#count++;
+    this.#interrupted = more;
+    this.#events = underrunEvents;
+    this.#lost = underrunDuration - this.#before;
+  }
+}

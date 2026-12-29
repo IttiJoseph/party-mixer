@@ -30,6 +30,14 @@ declare global {
     started: Started[];
     holdRenders: boolean;
     held: (() => void)[];
+    /** Makes preparations fail. */
+    failRenders: boolean;
+    /** Every preparation: when it began, and when it ended if it has, in milliseconds. */
+    renders: { began: number; ended?: number }[];
+    /** The context the page plays through. */
+    live: AudioContext;
+    /** Keeps the audio thread busy for this many milliseconds. Set up by `addBlocker`. */
+    block(ms: number): Promise<void>;
   }
 }
 
@@ -38,6 +46,19 @@ test.beforeEach(async ({ page }) => {
     window.started = [];
     window.holdRenders = false;
     window.held = [];
+    window.failRenders = false;
+    window.renders = [];
+    window.AudioContext = new Proxy(AudioContext, {
+      construct: (target, args) => (window.live = Reflect.construct(target, args)),
+    });
+    const began = new WeakMap<BaseAudioContext, number>();
+    window.OfflineAudioContext = new Proxy(OfflineAudioContext, {
+      construct(target, args) {
+        const context: OfflineAudioContext = Reflect.construct(target, args);
+        began.set(context, performance.now());
+        return context;
+      },
+    });
     const entries = new WeakMap<AudioBufferSourceNode, Started>();
     const { start, stop } = AudioBufferSourceNode.prototype;
     AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0) {
@@ -54,7 +75,11 @@ test.beforeEach(async ({ page }) => {
     // Lets a test keep a preparation from finishing until it says so.
     const render = OfflineAudioContext.prototype.startRendering;
     OfflineAudioContext.prototype.startRendering = function () {
+      const entry: Window['renders'][number] = { began: began.get(this)! };
+      window.renders.push(entry);
+      if (window.failRenders) return Promise.reject(new Error('Made to fail by the test'));
       const rendered = render.call(this);
+      void rendered.then(() => (entry.ended = performance.now()));
       if (!window.holdRenders) return rendered;
       return new Promise((resolve) => window.held.push(() => void rendered.then(resolve)));
     };
@@ -123,6 +148,34 @@ async function load(page: Page, first: Float32Array, second: Float32Array): Prom
 }
 
 const started = (page: Page) => page.evaluate(() => window.started);
+const renders = (page: Page) => page.evaluate(() => window.renders);
+
+/** Adds a processor to the page's own context that can hold up the audio thread. */
+async function addBlocker(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const code = `registerProcessor('blocker', class extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this.port.onmessage = ({ data }) => { this.until = Date.now() + data; };
+      }
+      process() {
+        while (Date.now() < this.until);
+        return true;
+      }
+    })`;
+    await window.live.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    const node = new AudioWorkletNode(window.live, 'blocker');
+    node.connect(window.live.destination);
+    const stats = (window.live as unknown as { playbackStats: { totalDuration: number } }).playbackStats;
+    window.block = async (ms) => {
+      // Chrome brings its statistics up to date about once a second. Starting just after that keeps
+      // one block from being split over two updates.
+      const before = stats.totalDuration;
+      while (stats.totalDuration === before) await new Promise((resolve) => setTimeout(resolve, 10));
+      node.port.postMessage(ms);
+    };
+  });
+}
 
 test('plays a transition', async ({ page }) => {
   await load(page, clicks(120, 40), clicks(125, 60));
@@ -291,9 +344,11 @@ test('ignores a preparation that is out of date', async ({ page }) => {
   await expect(play(page)).toBeDisabled();
   await page.evaluate(() => (window.holdRenders = false));
   await page.getByLabel('Length').selectOption('1');
-  await expect(play(page)).toBeEnabled();
-  await page.evaluate(() => window.held.shift()!());
   await page.waitForTimeout(500);
+  // The new one waits for the old one, whose result must not be taken for its own.
+  await expect(play(page)).toBeDisabled();
+  await page.evaluate(() => window.held.shift()!());
+  await expect(play(page)).toBeEnabled();
 
   await play(page).click();
   await expect.poll(async () => (await started(page)).length).toBe(3);
@@ -365,3 +420,199 @@ test('Repeat still goes both ways after the first song’s bar lines move back',
   expect(second.length).toBeCloseTo(12, 2);
 });
 
+
+test('counts short dropouts, and how much was lost', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(125, 60));
+  await expect(play(page)).toBeEnabled();
+  await page.evaluate(() => window.live.resume());
+  await addBlocker(page);
+  // Lost before playback starts, so not part of it.
+  await page.evaluate(() => window.block(40));
+  await page.waitForTimeout(1500);
+
+  await play(page).click();
+  const count = page.locator('#interruptions');
+  await page.waitForTimeout(1500);
+  await expect(count).toHaveText('Interruptions: 0');
+  await page.evaluate(() => window.block(40));
+  await expect(count).toHaveText(/^Interruptions: 1 \([1-9]\d* ms lost\)$/);
+  await page.evaluate(() => window.block(40));
+  await expect(count).toHaveText(/^Interruptions: 2 \([1-9]\d* ms lost\)$/);
+});
+
+test('still counts long interruptions where Chrome has no playback statistics', async ({ page }) => {
+  await page.addInitScript(() => delete (AudioContext.prototype as { playbackStats?: unknown }).playbackStats);
+  await page.reload();
+  await load(page, clicks(120, 40), clicks(125, 60));
+  await play(page).click();
+  await expect(page.getByTestId('now')).toHaveText('Now: Playing first song');
+  await expect(page.locator('#interruptions')).toHaveText('Interruptions: 0');
+  await page.evaluate(async () => {
+    await window.live.suspend();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await window.live.resume();
+  });
+  await expect(page.locator('#interruptions')).toHaveText(/^Interruptions: [1-9]\d*$/);
+});
+
+test('links to the licences', async ({ page }) => {
+  const popup = page.waitForEvent('popup');
+  await page.getByRole('link', { name: 'Licences' }).click();
+  const text = (await (await popup).locator('body').textContent())!;
+  expect(text).toContain('Copyright (c) Geraint Luff');
+  expect(text).toContain('Permission is hereby granted, free of charge');
+  expect(text).toContain('GPL-3.0-or-later');
+  expect(text).toContain('Mixxx');
+});
+
+test('prepares once after a run of changes, and times only that', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(125, 60));
+  await expect(play(page)).toBeEnabled();
+  await play(page).click();
+  await expect(page.getByTestId('now')).toHaveText('Now: Playing first song');
+  await page.evaluate(() => (window.renders = []));
+
+  // All in one go in the page, so that a slow test machine can't spread them out.
+  const now = await page.evaluate(() => {
+    const bar = document.querySelector<HTMLInputElement>('#first .bar')!;
+    for (const value of ['1', '10', '3', '5']) {
+      bar.value = value;
+      bar.dispatchEvent(new Event('input'));
+    }
+    return document.querySelector('#now')!.textContent;
+  });
+  expect(now).toBe('Now: Nothing playing');
+  await expect(play(page)).toBeDisabled();
+  await expect(play(page)).toBeEnabled();
+  const all = await renders(page);
+  expect(all).toHaveLength(1);
+  // Within 0.2 s, which is less than the wait before it.
+  const shown = parseFloat((await page.locator('#status').textContent())!.match(/prepared in ([\d.]+) s/)![1]);
+  expect(shown - (all[0].ended! - all[0].began) / 1000).toBeLessThan(0.2);
+});
+
+test('the same file can be chosen again', async ({ page }) => {
+  const input = group(page, 'Second').getByLabel('Choose file');
+  await choose(page, 'Second', 'broken.mp3', Buffer.from('this is not music'));
+  await expect(page.getByText('Can\'t play broken.mp3')).toBeVisible();
+  // With nothing left in it, the browser reports any choice as a change.
+  await expect(input).toHaveValue('');
+  await choose(page, 'Second', 'two.wav', wav(clicks(120, 40)));
+  await expect(group(page, 'Second')).toContainText('120.00 BPM');
+  await expect(input).toHaveValue('');
+});
+
+const oneWay = (page: Page) => page.locator('#one-way');
+
+test('Repeat says when only second into first can be planned', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(120, 60));
+  await group(page, 'First').getByLabel('Leave at bar').fill('99');
+  await repeat(page).click();
+  await expect(oneWay(page)).toHaveText('Only playing second song into first');
+  await expect(page.getByText('The first song is too close to its end')).toBeVisible();
+  await button(page, 'Stop').click();
+  await expect(oneWay(page)).toHaveText('');
+});
+
+test('Repeat says when only first into second can be planned, and names the right song', async ({ page }) => {
+  // 8 bars take 16 s, so the 12 s first song is too short to blend into.
+  await load(page, clicks(120, 12), clicks(120, 60));
+  await group(page, 'First').getByLabel('Leave at bar').fill('1');
+  await page.getByLabel('Length').selectOption('8');
+  await repeat(page).click();
+  await expect(oneWay(page)).toHaveText('Only playing first song into second. The first song is too close to its end');
+});
+
+test('Repeat says when the first song can’t be prepared', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(120, 60));
+  await expect(repeat(page)).toBeEnabled();
+  await page.evaluate(() => (window.failRenders = true));
+  await repeat(page).click();
+  await expect(oneWay(page)).toHaveText('Only playing first song into second. Couldn\'t get the first song ready');
+  await expect(page.getByTestId('now')).toHaveText('Now: Playing first song');
+});
+
+test('Repeat still goes second into first when the second song can’t be prepared', async ({ page }) => {
+  await page.evaluate(() => (window.failRenders = true));
+  await load(page, clicks(120, 40), clicks(120, 60));
+  await expect(page.getByText('Couldn\'t get the second song ready')).toBeVisible();
+  await expect(play(page)).toBeDisabled();
+  await page.evaluate(() => (window.failRenders = false));
+  await repeat(page).click();
+  await expect(oneWay(page)).toHaveText('Only playing second song into first');
+  await expect(page.getByTestId('now')).toHaveText('Now: Playing second song');
+});
+
+test('Repeat both ways says nothing about one way', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(120, 60));
+  await repeat(page).click();
+  await expect(page.getByTestId('now')).toHaveText('Now: Playing first song');
+  await expect(oneWay(page)).toHaveText('');
+});
+
+/** Two songs whose first excerpt is about 14 s: 2 s of the first song, then all of the short second one. */
+async function loadShort(page: Page): Promise<void> {
+  await load(page, clicks(120, 40), clicks(120, 12));
+  await page.getByLabel('Length').selectOption('1');
+  await group(page, 'First').getByLabel('Leave at bar').fill('2');
+  await expect(repeat(page)).toBeEnabled();
+}
+
+test('Repeat prepares audio once per excerpt while it plays, without touching what is scheduled', async ({ page }) => {
+  await loadShort(page);
+  await page.evaluate(() => (window.renders = []));
+  await repeat(page).click();
+  // Second into first before playback, then one in the background.
+  await expect.poll(async () => (await renders(page)).filter((r) => r.ended).length).toBe(2);
+  const scheduled = await started(page);
+  await page.waitForTimeout(3000);
+  expect(await renders(page)).toHaveLength(2);
+  expect(await started(page)).toEqual(scheduled);
+
+  await expect(page.getByTestId('now')).toHaveText('Now: Playing second song', { timeout: 15_000 });
+  await expect.poll(async () => (await renders(page)).length, { timeout: 15_000 }).toBe(3);
+  await button(page, 'Stop').click();
+  await page.waitForTimeout(1000);
+  expect(await renders(page)).toHaveLength(3);
+});
+
+test('Repeat plays on when preparing in the background fails', async ({ page }) => {
+  await loadShort(page);
+  await page.evaluate(() => {
+    window.renders = [];
+    window.holdRenders = true;
+  });
+  await repeat(page).click();
+  await page.waitForFunction(() => window.held.length === 1);
+  await page.evaluate(() => {
+    window.holdRenders = false;
+    window.failRenders = true;
+    window.held.shift()!();
+  });
+  await expect.poll(async () => (await renders(page)).length).toBe(2);
+  // The next excerpt still comes, and tries again.
+  await expect.poll(async () => (await renders(page)).length, { timeout: 20_000 }).toBe(3);
+  await expect(page.getByTestId('now')).toHaveText('Now: Playing second song');
+  expect((await started(page)).every((s) => !s.cancelled)).toBe(true);
+});
+
+test('a background preparation left over from Repeat doesn’t count towards the next one’s time', async ({ page }) => {
+  await loadShort(page);
+  await page.evaluate(() => (window.renders = []));
+  await repeat(page).click();
+  await expect.poll(async () => (await renders(page)).filter((r) => r.ended).length).toBe(2);
+  await button(page, 'Stop').click();
+  await page.evaluate(() => (window.holdRenders = true));
+  await repeat(page).click();
+  // Second into first is ready by now, so this one is in the background.
+  await page.waitForFunction(() => window.held.length === 1);
+  await page.evaluate(() => (window.holdRenders = false));
+  const before = (await renders(page)).length;
+  await page.getByLabel('Length').selectOption('2');
+  await page.waitForTimeout(1000);
+  expect(await renders(page)).toHaveLength(before);
+  await expect(page.getByTestId('now')).toHaveText('Now: Nothing playing');
+  await page.evaluate(() => window.held.shift()!());
+  await expect(play(page)).toBeEnabled();
+  expect(await renders(page)).toHaveLength(before + 1);
+});

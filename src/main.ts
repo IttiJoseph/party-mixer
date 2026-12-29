@@ -6,7 +6,7 @@ import { planMix, type MixPlan } from './audio/plan';
 import { scheduleMix, type Track } from './audio/play';
 import { prepareIncoming } from './audio/prepare';
 import { Repeat, type Direction } from './audio/repeat';
-import { StallCounter } from './audio/stalls';
+import { StallCounter, UnderrunCounter, type PlaybackStats } from './audio/stalls';
 import { barLength, barTime, nearestBar, type Grid } from './audio/tempo';
 
 /** Play starts this long before the leave point. */
@@ -14,6 +14,8 @@ const LEAD_IN = 10;
 /** Time to get a mix scheduled before it has to sound. */
 const START_DELAY = 0.1;
 const TICK_MS = 250;
+/** Preparing waits until the settings have been left alone for this long. */
+const SETTLE_MS = 300;
 const UNSURE = 0.6;
 
 interface Song extends Track {
@@ -56,6 +58,7 @@ const panels = ['#first', '#second'].map((id) => {
 const length = find<HTMLSelectElement>('#length');
 const status = find('#status');
 const message = find('#message');
+const oneWay = find('#one-way');
 const playButton = find<HTMLButtonElement>('#play');
 const repeatButton = find<HTMLButtonElement>('#repeat');
 
@@ -74,13 +77,18 @@ let settings = 0;
 let forward: Direction | undefined;
 /** Second song into first, which only Repeat uses. Prepared the first time it is wanted. */
 let backward: (() => Promise<Direction>) | undefined;
+/** Why there is no blend from the second song into the first, if there isn't. */
+let backwardProblem = '';
+/** Settles, without failing, once the last preparation asked for is over. */
+let lastPreparation: Promise<unknown> = Promise.resolve();
 
 /** Goes up whenever playback is stopped, so that a start still in progress gives up. */
 let runs = 0;
 let player: Player | undefined;
 let timer: number | undefined;
 let startedAt = 0;
-let stalls = new StallCounter();
+/** True while Repeat is preparing audio in the background. */
+let rehearsing = false;
 
 async function load(slot: number, file: File): Promise<void> {
   const panel = panels[slot];
@@ -161,15 +169,19 @@ function tryPlan(a: Song, b: Song, leaveBar: number, startBar: number, bars: num
   }
 }
 
-async function prepare(a: Song, b: Song, plan: MixPlan): Promise<Direction> {
-  return { a, b, plan, prepared: await prepareIncoming(b.buffer, plan) };
+/** Prepares one blend, after any preparation still going: side by side they only slow each other down. */
+function prepare(a: Track, b: Track, plan: MixPlan): Promise<Direction> {
+  const direction = lastPreparation.then(async () => ({ a, b, plan, prepared: await prepareIncoming(b.buffer, plan) }));
+  lastPreparation = direction.catch(() => {});
+  return direction;
 }
 
-/** Stops the music and gets ready for the settings as they are now. */
+/** Stops the music at once, and gets ready for the new settings once they have settled. */
 async function update(): Promise<void> {
   const version = ++settings;
   stop();
   forward = backward = undefined;
+  backwardProblem = '';
   playButton.disabled = repeatButton.disabled = true;
   status.textContent = message.textContent = '';
 
@@ -182,6 +194,9 @@ async function update(): Promise<void> {
   if (typeof back !== 'string') {
     let prepared: Promise<Direction> | undefined;
     backward = () => (prepared ??= prepare(b, a, back));
+  } else {
+    // planMix calls the song it leaves the first one, which here is the page's second.
+    backwardProblem = back.replace(/first|second/g, (word) => (word === 'first' ? 'second' : 'first'));
   }
   if (typeof plan === 'string') {
     message.textContent = plan;
@@ -193,6 +208,10 @@ async function update(): Promise<void> {
   }
 
   status.textContent = 'Second song: preparing…';
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+  // One begun under earlier settings can't be called off, so it is left to finish before the clock starts.
+  if (version === settings) await lastPreparation;
+  if (version !== settings) return;
   const began = performance.now();
   let direction: Direction;
   try {
@@ -202,6 +221,7 @@ async function update(): Promise<void> {
     if (version === settings) {
       status.textContent = '';
       message.textContent = 'Couldn\'t get the second song ready';
+      repeatButton.disabled = !backward;
     }
     return;
   }
@@ -241,6 +261,7 @@ async function playRepeatedly(): Promise<void> {
   const run = runs;
   const first = forward;
   const second = backward;
+  let problem = backwardProblem;
   await context.resume();
   if (run !== runs) return;
 
@@ -252,35 +273,81 @@ async function playRepeatedly(): Promise<void> {
   } catch (error) {
     // One direction is still worth repeating.
     console.error(error);
+    problem = 'Couldn\'t get the first song ready';
   }
   if (run !== runs) return;
   if (directions.length === 0) {
     find('#now').textContent = 'Now: Nothing playing';
-    message.textContent = 'Couldn\'t get the first song ready';
+    message.textContent = problem;
     return;
+  }
+  if (directions.length === 1) {
+    const { from, to } = directions[0];
+    // Why the first song can't lead into the second is already on the page, in `message`.
+    oneWay.textContent = `Only playing ${from} song into ${to}${first ? `. ${problem}` : ''}`;
   }
 
   const repeat = new Repeat(context, limiter, directions, context.currentTime + START_DELAY);
+  let rehearsedAt: number | undefined;
   start({
     heard(now) {
       repeat.tick();
       const excerpt = repeat.excerpts.find((e) => now < e.endsAt);
       if (!excerpt) return undefined;
-      const { plan, from, to } = directions[excerpt.direction];
+      const direction = directions[excerpt.direction];
+      if (excerpt.startsAt !== rehearsedAt) {
+        rehearsedAt = excerpt.startsAt;
+        void rehearse(direction);
+      }
+      const { plan, from, to } = direction;
       return { plan, mixAt: excerpt.mixAt, from, to };
     },
     stop: () => repeat.stop(),
   });
 }
 
+/**
+ * Prepares a blend again and throws the result away. The finished app will get
+ * songs ready while others play, so the long test has to include that work.
+ */
+async function rehearse({ a, b, plan }: Direction): Promise<void> {
+  if (rehearsing) return;
+  rehearsing = true;
+  try {
+    await prepare(a, b, plan);
+  } catch (error) {
+    // Nothing being played depends on it.
+    console.error(error);
+  }
+  rehearsing = false;
+}
+
+/** Counts interruptions from now on. Each call of the result looks again, and describes them. */
+function watchInterruptions(): () => string {
+  // Not yet among TypeScript's own types.
+  const { playbackStats } = context as AudioContext & { playbackStats?: PlaybackStats };
+  if (!playbackStats) {
+    const stalls = new StallCounter();
+    return () => {
+      stalls.sample(performance.now(), context.currentTime);
+      return `Interruptions: ${stalls.count}`;
+    };
+  }
+  const underruns = new UnderrunCounter(playbackStats);
+  return () => {
+    underruns.sample(playbackStats);
+    const { count, lostSeconds } = underruns;
+    return `Interruptions: ${count}${count > 0 ? ` (${Math.round(lostSeconds * 1000)} ms lost)` : ''}`;
+  };
+}
+
 function start(started: Player): void {
   player = started;
   startedAt = context.currentTime;
-  stalls = new StallCounter();
-  find('#interruptions').textContent = 'Interruptions: 0';
+  const interruptions = watchInterruptions();
+  find('#interruptions').textContent = interruptions();
   timer = window.setInterval(() => {
-    stalls.sample(performance.now(), context.currentTime);
-    find('#interruptions').textContent = `Interruptions: ${stalls.count}`;
+    find('#interruptions').textContent = interruptions();
     show();
   }, TICK_MS);
   show();
@@ -309,12 +376,15 @@ function stop(): void {
   window.clearInterval(timer);
   player?.stop();
   player = undefined;
+  oneWay.textContent = '';
   find('#now').textContent = 'Now: Nothing playing';
 }
 
 panels.forEach((panel, slot) => {
   panel.file.addEventListener('change', () => {
     const file = panel.file.files?.[0];
+    // Left filled in, it would ignore the same file being chosen again.
+    panel.file.value = '';
     if (file) void load(slot, file);
   });
   panel.bar.addEventListener('input', () => void update());

@@ -145,3 +145,11 @@ input:disabled {
   justify-content: space-between;
   font-variant-numeric: tabular-nums;
 }
+
+.small {
+  font-size: 0.8rem;
+}
+
+.small a {
+  color: var(--quiet);
+}
