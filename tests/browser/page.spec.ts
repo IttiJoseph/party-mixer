@@ -339,3 +339,29 @@ test('Repeat carries on one way when the other can’t be planned', async ({ pag
   // Only second into first is left, so the excerpt begins in the second song.
   await expect(page.getByTestId('now')).toHaveText('Now: Playing second song');
 });
+
+test('Repeat uses the chosen length from second into first too', async ({ page }) => {
+  await load(page, clicks(120, 60), clicks(120, 80));
+  await page.getByLabel('Length').selectOption('4');
+  // Leaves only second into first, so that it plays at once.
+  await group(page, 'First').getByLabel('Leave at bar').fill('99');
+  await repeat(page).click();
+  await expect.poll(async () => (await started(page)).length).toBeGreaterThanOrEqual(2);
+  // 4 bars of blend, 30 s of glide and 1 s more, not the 8 bars of the default.
+  expect((await started(page))[1].length).toBeCloseTo(39, 2);
+});
+
+test('Repeat still goes both ways after the first song’s bar lines move back', async ({ page }) => {
+  // The second song is so short that the second excerpt is lined up at once.
+  await load(page, clicks(120, 40), clicks(120, 12));
+  await page.getByLabel('Length').selectOption('1');
+  // The first song's bar 1 is now before its beginning.
+  await group(page, 'First').getByRole('button', { name: '◀ ½ beat' }).click();
+  await repeat(page).click();
+  await expect.poll(async () => (await started(page)).length).toBeGreaterThanOrEqual(4);
+  const all = await started(page);
+  const second = all.find((s) => s.when > all[0].when + 20)!;
+  // The second excerpt leaves the second song, not the first again.
+  expect(second.length).toBeCloseTo(12, 2);
+});
+

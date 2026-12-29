@@ -7,7 +7,7 @@ import { scheduleMix, type Track } from './audio/play';
 import { prepareIncoming } from './audio/prepare';
 import { Repeat, type Direction } from './audio/repeat';
 import { StallCounter } from './audio/stalls';
-import { barTime, nearestBar, type Grid } from './audio/tempo';
+import { barLength, barTime, nearestBar, type Grid } from './audio/tempo';
 
 /** Play starts this long before the leave point. */
 const LEAD_IN = 10;
@@ -15,7 +15,6 @@ const LEAD_IN = 10;
 const START_DELAY = 0.1;
 const TICK_MS = 250;
 const UNSURE = 0.6;
-const DEFAULT_BARS = 8;
 
 interface Song extends Track {
   file: string;
@@ -133,6 +132,12 @@ function changeTempo({ grid }: Song, bar: HTMLInputElement, factor: number): voi
   if (!Number.isNaN(time)) bar.value = String(Math.max(1, nearestBar(grid, time)));
 }
 
+/** The number of the first bar that doesn't start before the song does. */
+function firstBarInside(grid: Grid): number {
+  // The tolerance matches planMix's, for a bar line that rounding has left just below 0.
+  return Math.max(1, Math.ceil(1 - (grid.firstBar + 1e-9) / barLength(grid)));
+}
+
 function showSong(slot: number): void {
   const song = songs[slot];
   const panel = panels[slot];
@@ -173,7 +178,7 @@ async function update(): Promise<void> {
 
   const bars = Number(length.value);
   const plan = tryPlan(a, b, panels[0].bar.valueAsNumber, panels[1].bar.valueAsNumber, bars);
-  const back = tryPlan(b, a, defaultLeaveBar(b), 1, DEFAULT_BARS);
+  const back = tryPlan(b, a, defaultLeaveBar(b), firstBarInside(a.grid), bars);
   if (typeof back !== 'string') {
     let prepared: Promise<Direction> | undefined;
     backward = () => (prepared ??= prepare(b, a, back));
