@@ -16,56 +16,88 @@ tempos and plays the transitions. You don't need to know how to DJ.
 
 ## Where we are
 
-| Stage | What it delivers | Status |
+| Stage | What happens in it | Status |
 |---|---|---|
-| 1. Sound test | Two songs, one blend, matched in tempo | **Built. Needs listening tests** |
-| 2. Song scanning | Tempo, beats, key and loudness for a whole music folder | Not started |
-| 3. Queue and main screen | Line up songs and let it play | Not started |
-| 4. Transition editor | Choose where two songs meet, and preview it | Not started |
-| 5. Party safety | Recovery after a crash, staying awake, working offline | Not started |
-| 6. Rehearsal | An hour or more on the real laptop and speakers | Not started |
+| 1. Concept | Decide what the app does, who it's for and how it behaves | **Done** |
+| 2. Prototype | Prove that two songs can be blended well in a browser | **Built. Needs listening tests** |
+| 3. UI design | Design every screen, and try the designs on people | **Started.** Main layout chosen, rough mockup made |
+| 4. Backend | Song scanning, saved data and the mixing engine | Not started, apart from the prototype's blend |
+| 5. Frontend | Build the designed screens and connect them to the backend | Not started |
+| 6. Testing | Try to break it, then rehearse on the party laptop and speakers | Not started |
+| 7. Release | Publish the finished app and write a short how-to | Not started. Automatic publishing is set up but hasn't been run |
 
-**Stage 1 is a gate.** If the blends don't sound good, we rethink the approach
-before building more. The automated tests pass, but the listening results still
-have to be filled in: [sound test results](sound-test-results.md).
+There's no server. "Backend" here means the part of the app you don't see. It
+runs in the browser too, so songs never leave the computer.
+
+**The stages can overlap.** UI design can start now, with made-up songs. We don't
+need a real song list for it.
+
+**The backend waits for the prototype.** If the blends don't sound good, we
+rethink the approach before building the engine. The automated tests pass, but
+the listening results still have to be filled in:
+[sound test results](sound-test-results.md).
 
 ## What to do first
 
-1. Both run the sound test and listen, including a pair of songs whose tempos
+1. Start the UI design, using made-up songs.
+2. Both run the prototype and listen, including a pair of songs whose tempos
    differ by 4 to 6%.
-2. One of us runs the 30-minute test on the Mac that will be used at the party.
-3. Agree on what a scanned song looks like (below), so we can work separately.
+3. One of us runs the 30-minute test on the Mac that will be used at the party.
+4. Agree on what a scanned song looks like (below), so we can work separately.
+
+## What each stage includes
+
+### 3. UI design
+
+- **Setlist (main screen):** what's playing, what's next, the queue, and the
+  transition between each pair of songs.
+- **Your music:** choose a folder, search it, add songs, and see scanning progress.
+- **Transition editor:** two waveforms, where they meet, style, length and preview.
+- **During a transition:** the beat strips and the "earlier / later" controls.
+- **When things go wrong:** empty queue, unreadable file, wrong browser, and
+  picking up again after a crash.
+- Colours, text sizes and buttons that work from a few steps away in a dim room.
+- A clickable version, tried by someone who has never DJed.
+
+### 4. Backend
+
+- **Song scanning:** tempo, beats, bars, key and loudness, using the analysis code
+  from Mixxx. Includes 6 to 10 minute clips cut from DJ sets, where tempo and key
+  can change partway through.
+- **Saved data:** scan results, corrections and the queue, in `party-mixer.json`
+  in the music folder.
+- **Mixing engine:** song after song without a break, the Auto choice, all five
+  transition styles, and the check that beats line up.
+
+### 5. Frontend
+
+- Build the screens from stage 3, first with made-up songs, then with the real
+  backend.
+- Add, remove and reorder songs without disturbing the one that's playing.
+- Preview, live beat corrections, staying awake, working offline, and recovery
+  after a crash.
+
+### 6. Testing
+
+- Automated tests are written along with the code, not left until here.
+- Real songs, DJ-set clips, and two 10-minute files in a row.
+- At least an hour on the party laptop with the real speakers.
 
 ## Suggested split
 
-A proposal, to change as we like. The two tracks touch different files.
+A proposal, to change as we like. The two sides mostly touch different files.
 
-### Track A: songs (stage 2)
-
-Everything the app knows about a song. Mostly logic, with little screen work.
-
-- Choose a music folder and scan it in the background.
-- Find tempo, beats, bars, key and loudness, using the analysis code from Mixxx.
-- Handle 6 to 10 minute clips cut from DJ sets, where tempo and key can change
-  partway through.
-- Save everything in `party-mixer.json` in the music folder.
-- Files: `src/analysis/`, and a new `src/library/`.
-
-### Track B: the party screen (stage 3)
-
-Everything the host sees and hears. It can start with made-up song data.
-
-- The Setlist screen: add, remove and reorder without interrupting the music.
-- Play song after song without a break.
-- The Auto choice, and the other four transition styles.
-- The sync check before each transition, and the live "earlier / later" controls.
-- Files: `src/audio/`, and new `src/queue/` and `src/ui/`.
-
-Stage 4 needs both tracks, so we'd plan it together.
+| | Person A: what you see | Person B: what you hear |
+|---|---|---|
+| Now | UI design | Listening tests, then song scanning |
+| Next | Frontend, with made-up songs | Saved data and mixing engine |
+| Files | New `src/ui/` and `src/queue/` | `src/analysis/`, `src/audio/`, new `src/library/` |
+| Together | Connecting the two, testing and release | Connecting the two, testing and release |
 
 ### What a scanned song looks like (to agree on)
 
-A starting point for the handover between the tracks:
+A starting point for what the backend hands to the frontend. The UI design can use
+made-up songs in this shape:
 
 | Field | Meaning |
 |---|---|
@@ -76,12 +108,12 @@ A starting point for the handover between the tracks:
 
 Ordinary songs have one section. DJ-set clips can have several.
 
-## Things we learned in stage 1
+## Things we learned from the prototype
 
 - **Beats can be found half a beat off.** It happened with a real song. The app
   needs a half-beat correction, not only a whole-beat one.
 - **The tempo finder can be confidently wrong** in short stretches with little
-  drumming, so its confidence score is only a hint. Stage 2 replaces it.
+  drumming, so its confidence score is only a hint. The real song scanning replaces it.
 - **It doesn't know which beat starts a bar.** Mixxx's analysis library includes a
   bar finder worth trying first: `lib/qm-dsp/dsp/tempotracking/DownBeat.cpp`.
 - **Prepare the audio ahead of time.** A minute takes about a second, and nothing

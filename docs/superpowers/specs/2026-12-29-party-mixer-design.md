@@ -247,6 +247,8 @@ They're a good test: they need almost no stretching, but only if half and double
 
 ## Building order
 
+The [roadmap](../../ROADMAP.md) now organises the work into ordinary development stages. The six steps below are the original order, and older documents use their numbers. The conditions in step 1 still apply.
+
 1. **Sound test.** Two songs, tempo matching, one Smooth blend and the glide, with almost no interface. Run on the PC and on the friend's Mac. Continue only if:
    - 30 minutes of playback has no audible dropouts;
    - beats stay in step through the transition, measured within 20 ms;
