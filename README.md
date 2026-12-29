@@ -8,6 +8,9 @@ guests. It runs in desktop Chrome, and your songs stay on your computer.
 two songs, pick where and how one leads into the other, and listen.
 See the [roadmap](docs/roadmap.md) for what's next and how to help.
 
+**Try it:** <https://ittijoseph.github.io/party-mixer/> in Chrome on a computer.
+Choose two songs of your own; they aren't uploaded.
+
 ## Running it
 
 You need [Node.js](https://nodejs.org/) 22.12 or newer and Google Chrome.
