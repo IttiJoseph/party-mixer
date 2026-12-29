@@ -1,7 +1,8 @@
 /** Puts the audio code and some test helpers on `window.h`, for the Playwright tests. */
 import { timeAt } from '../../src/audio/curve';
-import { planMix } from '../../src/audio/plan';
-import { prepareIncoming } from '../../src/audio/prepare';
+import { planMix, type MixPlan } from '../../src/audio/plan';
+import { scheduleMix, type Track } from '../../src/audio/play';
+import { prepareIncoming, type Prepared } from '../../src/audio/prepare';
 
 const CLICK_SECONDS = 0.03;
 const CLICK_DECAY = 0.006;
@@ -51,7 +52,34 @@ function clickTimes(buffer: AudioBuffer, expected: number[]): number[] {
   return expected.map((time) => loudest(data, sampleRate, time + lag) - lag);
 }
 
-const helpers = { clicks, clickTimes, planMix, prepareIncoming, timeAt };
+/** An unbroken mono tone. */
+function tone(hz: number, seconds: number, sampleRate: number): AudioBuffer {
+  const buffer = new AudioBuffer({ length: Math.round(seconds * sampleRate), sampleRate, numberOfChannels: 1 });
+  buffer.getChannelData(0).forEach((_, i, data) => (data[i] = 0.5 * Math.sin((2 * Math.PI * hz * i) / sampleRate)));
+  return buffer;
+}
+
+/** The loudest sample between two times, in seconds. */
+function peak(buffer: AudioBuffer, from: number, to: number): number {
+  const data = buffer.getChannelData(0).subarray(Math.round(from * buffer.sampleRate), Math.round(to * buffer.sampleRate));
+  return data.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+}
+
+/** `seconds` of a scheduled mix, rendered at 48 kHz. */
+async function renderMix(
+  a: Track,
+  b: Track,
+  plan: MixPlan,
+  prepared: Prepared,
+  timing: { when: number; leadIn: number },
+  seconds: number,
+): Promise<{ audio: AudioBuffer; mixAt: number; endsAt: number }> {
+  const context = new OfflineAudioContext(2, Math.ceil(seconds * 48000), 48000);
+  const { mixAt, endsAt } = scheduleMix(context, context.destination, a, b, plan, prepared, timing);
+  return { audio: await context.startRendering(), mixAt, endsAt };
+}
+
+const helpers = { clicks, clickTimes, tone, peak, planMix, prepareIncoming, scheduleMix, renderMix, timeAt };
 
 declare global {
   interface Window {
