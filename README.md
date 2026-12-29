@@ -4,8 +4,9 @@ A simple tool for mixing music at a house party, for hosts who are not DJs.
 Pick your songs, choose how each one leads into the next, and go back to your
 guests. It runs in desktop Chrome, and your songs stay on your computer.
 
-**Status:** early development. The first step is a sound test: two songs,
+**Status:** early development. The first step, now built, is a sound test: two songs,
 matched in tempo, blended once.
+See the [roadmap](docs/ROADMAP.md) for what's next and how to help.
 
 ## Running it
 

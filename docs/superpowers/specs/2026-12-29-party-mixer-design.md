@@ -74,7 +74,7 @@ Most of approach 1 could be reused in approach 2 later.
 - Songs can be added, removed and reordered, by dragging or with buttons.
 - Song name, time left and next song must be readable from a few steps away in a dim room.
 - Tempo and key notes are hints. They never block anything.
-- The clickable mockup in `.superpowers/brainstorm/` is the visual reference (Setlist tab). Where they differ, this document wins; for example, the mockup shows lengths in seconds.
+- The clickable mockup in `docs/mockup/queue-layouts.html` is the visual reference (Setlist tab). Where they differ, this document wins; for example, the mockup shows lengths in seconds.
 
 ### Transition editor: a zoomed-in timeline
 
