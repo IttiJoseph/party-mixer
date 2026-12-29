@@ -7,7 +7,7 @@ import { scheduleMix, type Style } from './audio/play';
 import { prepareIncoming, type Prepared } from './audio/prepare';
 import { barLength, barTime, matchTempo, nearestBar, type Grid } from './audio/tempo';
 import { UNSURE, defaultLeaveBar, firstBarInside, mixDown, readSong, type Song } from './song';
-import { drawLane, secondsPerPixel, type Lane } from './wave';
+import { CLOSE, WHOLE, drawLane, secondsPerPixel, type Lane } from './wave';
 
 /** Loaded at the start if they are in the project folder. They are never published. */
 const DEFAULT_SONGS = import.meta.env.DEV
@@ -16,6 +16,8 @@ const DEFAULT_SONGS = import.meta.env.DEV
 /** Listening starts this long before the mix, and goes on this long after the last change. */
 const LEAD_IN = 10;
 const AFTER = 10;
+/** After a shift made while listening, the music picks up this long before the mix. */
+const AGAIN = 3;
 const FADE_OUT = 1.5;
 const START_DELAY = 0.1;
 /** Preparing in advance waits until the settings have been left alone for this long. */
@@ -85,6 +87,7 @@ const slots = ['.slot.first', '.slot.second'].map((selector) => {
   };
 });
 const canvases = [find<HTMLCanvasElement>('#wave-first'), find<HTMLCanvasElement>('#wave-second')];
+const closeUps = [find<HTMLCanvasElement>('#close-first'), find<HTMLCanvasElement>('#close-second')];
 const listenButton = find<HTMLButtonElement>('#listen');
 const swapButton = find<HTMLButtonElement>('#swap');
 const state = find('#state');
@@ -209,7 +212,7 @@ function changed(): void {
   }, SETTLE_MS);
 }
 
-async function listen(): Promise<void> {
+async function listen(lead = LEAD_IN): Promise<void> {
   const both = pair();
   const mix = both && plan(...both);
   if (!both || typeof mix !== 'object') return;
@@ -232,7 +235,7 @@ async function listen(): Promise<void> {
   const [a, b] = both;
   const volume = new GainNode(context);
   volume.connect(limiter);
-  const leadIn = Math.min(LEAD_IN, mix.leaveA);
+  const leadIn = Math.min(lead, mix.leaveA);
   const timing = { when: context.currentTime + START_DELAY, leadIn };
   const scheduled = scheduleMix(context, volume, a, b, mix, prepared, timing, style);
   const { rate, hold, glide } = mix.curve;
@@ -316,6 +319,7 @@ function show(): void {
   find('#about').textContent = STYLES[style].about;
   find('#lengths').hidden = style === 'cut';
   find('#seconds').textContent = `about ${Math.max(1, Math.round(bars * barLength(a.grid)))} seconds`;
+  document.querySelectorAll('.shifted').forEach((element, i) => setText(element, describeShift(both[i])));
   document.querySelectorAll('.tempo').forEach((element, i) => (element.textContent = `(${tempo(both[i])})`));
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-factor]')) {
     const bpm = both[Number(button.dataset.song)].grid.bpm * Number(button.dataset.factor);
@@ -327,6 +331,13 @@ function show(): void {
   if (playing) showMoment();
   else setText(state, gettingReady ? 'Getting ready…' : typeof mix === 'string' ? mix : describe(mix, a, b));
   draw();
+}
+
+function describeShift({ grid, found }: Loaded): string {
+  // Bar lines further into the song mean that its sound comes earlier against them.
+  const seconds = grid.firstBar - found.firstBar;
+  if (Math.abs(seconds) < 0.001) return 'Not shifted';
+  return `Shifted ${Math.abs(seconds).toFixed(2)} s ${seconds > 0 ? 'earlier' : 'later'}`;
 }
 
 const tempo = ({ grid, confidence }: Song) => (confidence > 0 ? `${Math.round(grid.bpm)} BPM` : 'No tempo');
@@ -343,9 +354,14 @@ function describe({ bars: fitted, curve: { rate } }: MixPlan, a: Song, b: Song):
   return `${speed} Shortened to ${fitted} ${fitted === 1 ? 'bar' : 'bars'}, because the first song ends.`;
 }
 
+/** How far into the mix the sound now leaving the speakers is. The audio clock runs ahead of it. */
+function heardAt(): number | undefined {
+  return playing && context.currentTime - context.outputLatency - playing.mixAt;
+}
+
 function showMoment(): void {
-  const { mixAt, plan: mix } = playing!;
-  const t = context.currentTime - mixAt;
+  const { plan: mix } = playing!;
+  const t = heardAt()!;
   const { rate, hold, glide } = mix.curve;
   const both = style === 'cut' ? 0 : hold;
   setText(
@@ -372,13 +388,16 @@ function draw(): void {
   const layout = {
     scale: a.grid,
     overlap: style === 'cut' ? 0 : hold,
-    playhead: playing && context.currentTime - playing.mixAt,
+    playhead: heardAt(),
   };
   const lanes: Lane[] = [
     { ...a, at: barTime(a.grid, points.leave), colour: colours[0], side: 'before' },
     { ...b, at: barTime(b.grid, points.start), curve, colour: colours[1], side: 'after' },
   ];
-  lanes.forEach((lane, i) => drawLane(canvases[i], lane, layout));
+  lanes.forEach((lane, i) => {
+    drawLane(canvases[i], lane, layout, WHOLE);
+    drawLane(closeUps[i], lane, layout, CLOSE);
+  });
 }
 
 function setPoint(which: 'leave' | 'start', bar: number): void {
@@ -397,6 +416,18 @@ function correct(slot: 0 | 1, change: (grid: Grid) => void): void {
   change(song.grid);
   points[which] = inside(song, nearestBar(song.grid, moment));
   changed();
+}
+
+/** Slides a song's sound against the beat lines, `later` seconds from where `firstBar` had it. */
+function shift(slot: 0 | 1, later: number, firstBar = songs[slot]!.grid.firstBar): void {
+  correct(slot, (grid) => (grid.firstBar = firstBar - later));
+}
+
+/** Makes a change, and if the music was playing starts it again just before the mix. */
+function whileListening(change: () => void): void {
+  const again = playing !== undefined || gettingReady;
+  change();
+  if (again) void listen(AGAIN);
 }
 
 for (const [key, { name, out, in: into }] of Object.entries(STYLES)) {
@@ -430,10 +461,13 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-bars]')
     changed();
   });
 }
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-shift]')) {
-  button.addEventListener('click', () =>
-    correct(1, (grid) => (grid.firstBar += (Number(button.dataset.shift) * 30) / grid.bpm)),
-  );
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-nudge], [data-quarter]')) {
+  const slot = Number(button.dataset.song) as 0 | 1;
+  const { nudge, quarter } = button.dataset;
+  button.addEventListener('click', () => {
+    const later = nudge ? Number(nudge) : (Number(quarter) * 15) / songs[slot]!.grid.bpm;
+    whileListening(() => shift(slot, later));
+  });
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-factor]')) {
   button.addEventListener('click', () =>
@@ -468,12 +502,35 @@ canvases.forEach((canvas) => {
     const both = pair();
     if (!drag || !both) return;
     const [a, b] = both;
-    const seconds = (event.clientX - drag.x) * secondsPerPixel(a.grid, canvas.clientWidth);
+    const seconds = (event.clientX - drag.x) * secondsPerPixel(a.grid, canvas.clientWidth, WHOLE);
     const { rate, matched } = matchTempo(a.grid.bpm, b.grid.bpm);
     const moved = which === 'leave' ? seconds / barLength(a.grid) : (seconds * (matched ? rate : 1)) / barLength(b.grid);
     setPoint(which, drag.bar - Math.round(moved));
   });
   for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => (drag = undefined));
+});
+closeUps.forEach((canvas, i) => {
+  const slot = i as 0 | 1;
+  let drag: { x: number; firstBar: number; again: boolean } | undefined;
+  canvas.addEventListener('pointerdown', (event) => {
+    const again = playing !== undefined || gettingReady;
+    drag = { x: event.clientX, firstBar: songs[slot]!.grid.firstBar, again };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    const both = pair();
+    if (!drag || !both || event.clientX === drag.x) return;
+    const [a, b] = both;
+    const { rate, matched } = matchTempo(a.grid.bpm, b.grid.bpm);
+    const seconds = (event.clientX - drag.x) * secondsPerPixel(a.grid, canvas.clientWidth, CLOSE);
+    shift(slot, slot === 1 && matched ? seconds * rate : seconds, drag.firstBar);
+  });
+  for (const end of ['pointerup', 'pointercancel']) {
+    canvas.addEventListener(end, () => {
+      if (drag?.again && !playing) void listen(AGAIN);
+      drag = undefined;
+    });
+  }
 });
 window.addEventListener('resize', draw);
 

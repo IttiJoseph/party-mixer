@@ -119,24 +119,49 @@ test('dragging a song or pressing its arrows moves its point by whole bars', asy
   await expect(page.locator('#start')).toHaveText('0:00 (bar 1)');
 });
 
-test('half a beat moves the second song’s start, and reset puts everything back', async ({ page }) => {
+/** Where in the song each kind of playback starts reading: song A's own audio, then song B's prepared audio. */
+const startOfFirst = async (page: Page) => (await played(page)).at(-3)!.offset;
+const nudges = (page: Page, which: 'first' | 'second') => page.getByRole('group', { name: `Shift the ${which} song` });
+
+test('either song can be shifted, by buttons or by dragging', async ({ page }) => {
   await load(page, clicks(120, 40), clicks(120, 60));
-  await page.getByText('Beats sound off?').click();
-  const offset = async () => {
-    await button(page, '▶ Listen').click();
-    await expect(state(page)).toHaveText('First song');
-    const entry = (await played(page)).at(-1)!;
-    await button(page, '■ Stop').click();
-    return entry.offset;
-  };
-  const before = await offset();
-  await button(page, '½ beat ▶').click();
-  expect((await offset()) - before).toBeCloseTo(0.25, 1);
+  const first = nudges(page, 'first');
+  const second = nudges(page, 'second');
+  await expect(first).toContainText('Not shifted');
+  await first.getByRole('button', { name: '◀ ¼ beat' }).click();
+  await expect(first).toContainText('Shifted 0.13 s earlier');
+  await first.getByRole('button', { name: 'Later ▶' }).click();
+  await expect(first).toContainText(/Shifted 0\.1[12] s earlier/);
+  await expect(second).toContainText('Not shifted');
+
+  // The close-up is 2 bars wide, which is 4 s.
+  await page.locator('#close-second').scrollIntoViewIfNeeded();
+  const box = (await page.locator('#close-second').boundingBox())!;
+  await page.mouse.move(box.x + 300, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 300 + box.width / 20, box.y + 40, { steps: 5 });
+  await page.mouse.up();
+  await expect(second).toContainText('Shifted 0.20 s later');
+
+  await page.getByText('Speed looks wrong?').click();
   await page.locator('[data-song="1"][data-factor="0.5"]').click();
   await expect(slot(page, 'Second')).toContainText('60 BPM');
   await button(page, 'Reset').click();
   await expect(slot(page, 'Second')).toContainText('120 BPM');
-  expect(await offset()).toBeCloseTo(before, 1);
+  for (const group of [first, second]) await expect(group).toContainText('Not shifted');
+});
+
+test('a shift while listening is heard straight away, from just before the mix', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(120, 60));
+  await button(page, '▶ Listen').click();
+  await expect(state(page)).toHaveText('First song');
+  const before = await startOfFirst(page);
+  await nudges(page, 'first').getByRole('button', { name: '◀ ¼ beat' }).click();
+  await expect.poll(async () => (await played(page)).length).toBe(6);
+  await expect(button(page, '■ Stop')).toBeVisible();
+  // 3 s of lead-in instead of 10, and an eighth of a second further into the song.
+  expect((await startOfFirst(page)) - before).toBeCloseTo(7.125, 3);
+  expect((await played(page)).slice(0, 3).every((entry) => entry.stopped)).toBe(true);
 });
 
 test('a file that can’t be played leaves the song that was there', async ({ page }) => {

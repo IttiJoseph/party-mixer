@@ -3,13 +3,21 @@ import { READINGS } from './analysis/shape';
 import { positionAt, timeAt, type Curve } from './audio/curve';
 import { barLength, barTime, type Grid } from './audio/tempo';
 
-/** Bars of the first song shown, and how many of them come before the mix. */
-const SHOWN = 26;
-const BEFORE = 6;
-/** While listening, the view moves along once this much of it has been played. */
-const FOLLOW = 0.7;
+/** How much of the timeline a drawing covers. */
+export interface View {
+  /** Bars of the first song shown, and how many of them come before the mix. */
+  shown: number;
+  before: number;
+  /** While listening, the view moves along once this much of it has been played. */
+  follow: number;
+  /** Bars between numbers, or 0 to mark beats instead. */
+  numbered: number;
+}
+
+export const WHOLE: View = { shown: 26, before: 6, follow: 0.7, numbered: 8 };
+export const CLOSE: View = { shown: 2, before: 0.25, follow: 0.4, numbered: 0 };
 const COLUMN = 3;
-const NUMBERED = 8;
+const BEATS = 4;
 const DIM = 0.22;
 
 /** Where the songs lie on the timeline. Times are in seconds, and the mix starts at 0. */
@@ -50,11 +58,16 @@ export function mixTime({ at, curve }: Pick<Lane, 'at' | 'curve'>, moment: numbe
 }
 
 /** Seconds covered by one pixel of a view `width` pixels wide. */
-export function secondsPerPixel(scale: Grid, width: number): number {
-  return (SHOWN * barLength(scale)) / width;
+export function secondsPerPixel(scale: Grid, width: number, { shown }: View): number {
+  return (shown * barLength(scale)) / width;
 }
 
-export function drawLane(canvas: HTMLCanvasElement, lane: Lane, { scale, overlap, playhead }: Layout): void {
+export function drawLane(
+  canvas: HTMLCanvasElement,
+  lane: Lane,
+  { scale, overlap, playhead }: Layout,
+  view: View,
+): void {
   const { clientWidth: width, clientHeight: height } = canvas;
   if (width === 0) return;
   const ratio = window.devicePixelRatio;
@@ -63,26 +76,28 @@ export function drawLane(canvas: HTMLCanvasElement, lane: Lane, { scale, overlap
   const g = canvas.getContext('2d')!;
   g.scale(ratio, ratio);
 
-  const step = secondsPerPixel(scale, width);
-  const start = -BEFORE * barLength(scale);
-  const left = Math.max(start, (playhead ?? start) - FOLLOW * width * step);
+  const step = secondsPerPixel(scale, width, view);
+  const start = -view.before * barLength(scale);
+  const left = Math.max(start, (playhead ?? start) - view.follow * width * step);
   const x = (t: number) => (t - left) / step;
 
   g.fillStyle = 'rgb(255 200 87 / 16%)';
   g.fillRect(x(0), 0, overlap / step, height);
 
   g.font = '13px "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif';
-  const bar = barLength(lane.grid);
-  const from = Math.max(1, Math.floor((songTime(lane, left) - lane.grid.firstBar) / bar) + 1);
-  for (let n = from; barTime(lane.grid, n) < lane.duration; n++) {
-    const at = x(mixTime(lane, barTime(lane.grid, n)));
+  const { numbered } = view;
+  // Lines counted from bar 1: one a bar, or one a beat close up.
+  const spacing = barLength(lane.grid) / (numbered ? 1 : BEATS);
+  const from = Math.max(0, Math.floor((songTime(lane, left) - lane.grid.firstBar) / spacing));
+  for (let n = from; barTime(lane.grid, 1) + n * spacing < lane.duration; n++) {
+    const at = x(mixTime(lane, barTime(lane.grid, 1) + n * spacing));
     if (at > width) break;
-    const numbered = (n - 1) % NUMBERED === 0;
-    g.fillStyle = numbered ? '#5d756d' : '#30413c';
-    g.fillRect(at, 0, 1, height);
-    if (numbered) {
+    const strong = n % (numbered || BEATS) === 0;
+    g.fillStyle = strong ? '#8fa79f' : numbered ? '#30413c' : '#5d756d';
+    g.fillRect(at, 0, strong && !numbered ? 2 : 1, height);
+    if (numbered && strong) {
       g.fillStyle = '#b3c0b9';
-      g.fillText(String(n), at + 5, 14);
+      g.fillText(String(n + 1), at + 5, 14);
     }
   }
 

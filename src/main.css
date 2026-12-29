@@ -196,11 +196,13 @@ button.icon:hover:enabled {
   padding: 6px 16px;
 }
 
-.point b.first {
+.point b.first,
+.nudge b.first {
   color: var(--first);
 }
 
-.point b.second {
+.point b.second,
+.nudge b.second {
   color: var(--second);
 }
 
@@ -222,6 +224,37 @@ canvas {
 
 canvas:active {
   cursor: grabbing;
+}
+
+#close-first,
+#close-second {
+  height: 96px;
+}
+
+.intro {
+  padding: 14px 16px 6px;
+}
+
+.intro h2 {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+}
+
+.nudge b {
+  min-width: 7em;
+}
+
+.shifted {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 
 .hint {
