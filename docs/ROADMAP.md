@@ -13,6 +13,8 @@ tempos and plays the transitions. You don't need to know how to DJ.
 - [Clickable mockup](mockup/queue-layouts.html): download it and open it in a
   browser. We chose the **Setlist** tab as the main screen, with a zoomed-in
   timeline for editing a transition.
+- [MVP mockup](mockup/mvp.html): the proposed first version, with the two demo
+  songs. Open it the same way. Waiting for feedback.
 
 ## Where we are
 
