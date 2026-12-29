@@ -1,0 +1,160 @@
+import { expect, test, type Page } from '@playwright/test';
+import { clicks, text, wav, type Buffer } from './sounds';
+
+declare global {
+  interface Window {
+    /** Every buffer the page has played: how long it is, where it began and whether it was stopped. */
+    played: { length: number; offset: number; stopped: boolean }[];
+  }
+}
+
+test.beforeEach(async ({ page }) => {
+  // Any songs in the project folder are left out of it.
+  await page.route(/\.(mp3|m4a)$/, (route) => route.abort());
+  await page.addInitScript(() => {
+    window.played = [];
+    const entries = new WeakMap<AudioBufferSourceNode, Window['played'][number]>();
+    const { start, stop } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0) {
+      const entry = { length: this.buffer!.duration, offset, stopped: false };
+      entries.set(this, entry);
+      window.played.push(entry);
+      start.call(this, when, offset);
+    };
+    AudioBufferSourceNode.prototype.stop = function (when) {
+      if (when === undefined) entries.get(this)!.stopped = true;
+      stop.call(this, when);
+    };
+  });
+  await page.goto('/');
+});
+
+const slot = (page: Page, which: 'First' | 'Second') => page.getByRole('region', { name: `${which} song` });
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const state = (page: Page) => page.locator('#state');
+const played = (page: Page) => page.evaluate(() => window.played);
+
+async function choose(page: Page, which: 'First' | 'Second', name: string, buffer: Buffer): Promise<void> {
+  await slot(page, which).locator('input').setInputFiles({ name, mimeType: 'audio/wav', buffer });
+}
+
+async function load(page: Page, first: Float32Array, second: Float32Array): Promise<void> {
+  await choose(page, 'First', 'one.wav', wav(first));
+  await choose(page, 'Second', 'two.wav', wav(second));
+  await expect(button(page, '▶ Listen')).toBeEnabled();
+}
+
+test('starts empty and asks for two songs', async ({ page }) => {
+  await expect(page.getByText('Choose two songs')).toBeVisible();
+  await expect(button(page, '▶ Listen')).toBeHidden();
+  await expect(button(page, 'Swap the two songs')).toBeDisabled();
+});
+
+test('plays a transition from start to finish', async ({ page }) => {
+  test.setTimeout(60_000);
+  await load(page, clicks(120, 40), clicks(120, 60));
+  await expect(slot(page, 'First')).toContainText('120 BPM, 0:40');
+  await expect(state(page)).toHaveText('Both songs already run at the same speed.');
+  await page.locator('[data-bars="1"]').click();
+  await button(page, '▶ Listen').click();
+  await expect(state(page)).toHaveText('First song');
+  await expect(state(page)).toHaveText('Both songs', { timeout: 15_000 });
+  await expect(state(page)).toHaveText('Second song', { timeout: 5_000 });
+  await expect(button(page, '▶ Listen')).toBeVisible({ timeout: 15_000 });
+  expect((await played(page))[0].length).toBe(40);
+});
+
+test('says how the second song’s speed changes', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(125, 60));
+  await expect(state(page)).toHaveText('The second song is slowed down 4% to match, then returns to normal.');
+  await button(page, 'Swap the two songs').click();
+  await expect(slot(page, 'First').getByRole('heading')).toHaveText('two');
+  await expect(state(page)).toHaveText('The second song is sped up 4% to match, then returns to normal.');
+});
+
+test('songs too far apart in tempo get a style that doesn’t need a match', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(100, 60));
+  await expect(button(page, 'Echo out')).toHaveAttribute('aria-pressed', 'true');
+  await expect(state(page)).toContainText('too far apart to match, so each song keeps its own');
+  await button(page, 'Smooth blend').click();
+  await expect(state(page)).toHaveText('These songs are too far apart in tempo to match. Try Echo out or Quick cut.');
+  await expect(button(page, '▶ Listen')).toBeDisabled();
+  await button(page, 'Quick cut').click();
+  await expect(page.getByText('Length in bars')).toBeHidden();
+  await expect(button(page, '▶ Listen')).toBeEnabled();
+});
+
+test('every style plays, and any change stops the music', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(125, 60));
+  for (const style of ['Bass swap', 'Echo out', 'Filter sweep', 'Quick cut', 'Smooth blend']) {
+    await button(page, style).click();
+    await expect(button(page, '▶ Listen')).toBeVisible();
+    const all = await played(page);
+    expect(all.every((entry) => entry.stopped)).toBe(true);
+    await button(page, '▶ Listen').click();
+    await expect(state(page)).toHaveText('First song');
+    expect((await played(page)).length).toBe(all.length + 3);
+  }
+  await button(page, '■ Stop').click();
+  expect((await played(page)).every((entry) => entry.stopped)).toBe(true);
+});
+
+test('dragging a song or pressing its arrows moves its point by whole bars', async ({ page }) => {
+  await load(page, clicks(120, 80), clicks(120, 60));
+  const leave = page.locator('#leave');
+  // Three quarters of 80 s is 60 s, and a bar is 2 s.
+  await expect(leave).toHaveText('1:00 (bar 31)');
+  await button(page, 'First song: one bar earlier').click();
+  await expect(leave).toHaveText('0:58 (bar 30)');
+
+  const box = (await page.locator('#wave-first').boundingBox())!;
+  const bar = box.width / 26;
+  await page.mouse.move(box.x + 300, box.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 300 + 3 * bar, box.y + 50, { steps: 5 });
+  await page.mouse.up();
+  await expect(leave).toHaveText('0:52 (bar 27)');
+
+  await button(page, 'Second song: one bar earlier').click();
+  await expect(page.locator('#start')).toHaveText('0:00 (bar 1)');
+});
+
+test('half a beat moves the second song’s start, and reset puts everything back', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(120, 60));
+  await page.getByText('Beats sound off?').click();
+  const offset = async () => {
+    await button(page, '▶ Listen').click();
+    await expect(state(page)).toHaveText('First song');
+    const entry = (await played(page)).at(-1)!;
+    await button(page, '■ Stop').click();
+    return entry.offset;
+  };
+  const before = await offset();
+  await button(page, '½ beat ▶').click();
+  expect((await offset()) - before).toBeCloseTo(0.25, 1);
+  await page.locator('[data-song="1"][data-factor="0.5"]').click();
+  await expect(slot(page, 'Second')).toContainText('60 BPM');
+  await button(page, 'Reset').click();
+  await expect(slot(page, 'Second')).toContainText('120 BPM');
+  expect(await offset()).toBeCloseTo(before, 1);
+});
+
+test('a file that can’t be played leaves the song that was there', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(120, 60));
+  await choose(page, 'Second', 'broken.mp3', text('not music'));
+  await expect(slot(page, 'Second')).toContainText("Can't play broken.mp3");
+  await expect(slot(page, 'Second').getByRole('heading')).toHaveText('two');
+  await expect(button(page, '▶ Listen')).toBeEnabled();
+  await choose(page, 'Second', 'three.wav', wav(clicks(120, 50)));
+  await expect(slot(page, 'Second').getByRole('heading')).toHaveText('three');
+  await expect(slot(page, 'Second')).not.toContainText("Can't play");
+});
+
+test('warns when a song has no beat', async ({ page }) => {
+  await choose(page, 'First', '06. quiet.wav', wav(new Float32Array(22050 * 30)));
+  await choose(page, 'Second', 'two.wav', wav(clicks(120, 60)));
+  await expect(slot(page, 'First')).toContainText("Couldn't find a beat");
+  await expect(slot(page, 'First').getByRole('heading')).toHaveText('quiet');
+  await expect(slot(page, 'First')).toContainText('No tempo');
+  await expect(button(page, 'Echo out')).toHaveAttribute('aria-pressed', 'true');
+});

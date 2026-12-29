@@ -1,407 +1,489 @@
-/** The sound test page: load two songs, pick where they meet, and listen to the blend. */
-import './style.css';
-import { findGrid } from './analysis/grid';
-import { matchGain } from './analysis/level';
-import { planMix, type MixPlan } from './audio/plan';
-import { scheduleMix, type Track } from './audio/play';
-import { prepareIncoming } from './audio/prepare';
-import { Repeat, type Direction } from './audio/repeat';
-import { StallCounter, UnderrunCounter, type PlaybackStats } from './audio/stalls';
-import { barLength, barTime, nearestBar, type Grid } from './audio/tempo';
+/** The transition test page: two songs, where and how they meet, and a button to hear it. */
+import './main.css';
+import { firstStrongBar, loudness } from './analysis/shape';
+import type { Curve } from './audio/curve';
+import { GLIDE_SECONDS, planMix, type MixPlan } from './audio/plan';
+import { scheduleMix, type Style } from './audio/play';
+import { prepareIncoming, type Prepared } from './audio/prepare';
+import { barLength, barTime, matchTempo, nearestBar, type Grid } from './audio/tempo';
+import { UNSURE, defaultLeaveBar, firstBarInside, mixDown, readSong, type Song } from './song';
+import { drawLane, secondsPerPixel, type Lane } from './wave';
 
-/** Play starts this long before the leave point. */
+/** Loaded at the start if they are in the project folder. They are never published. */
+const DEFAULT_SONGS = import.meta.env.DEV
+  ? ['06. Nadia.mp3', '01 Ram Sampath - Jiya Lage Na (Hellkitty Jungle Edit).m4a']
+  : [];
+/** Listening starts this long before the mix, and goes on this long after the last change. */
 const LEAD_IN = 10;
-/** Time to get a mix scheduled before it has to sound. */
+const AFTER = 10;
+const FADE_OUT = 1.5;
 const START_DELAY = 0.1;
-const TICK_MS = 250;
-/** Preparing waits until the settings have been left alone for this long. */
+/** Preparing in advance waits until the settings have been left alone for this long. */
 const SETTLE_MS = 300;
-const UNSURE = 0.6;
+const MIN_BPM = 35;
+const MAX_BPM = 360;
+/** A speed change smaller than this can't be heard. */
+const SAME_SPEED = 0.003;
 
-interface Song extends Track {
-  file: string;
-  duration: number;
-  grid: Grid;
-  confidence: number;
-}
+const STYLES: Record<Style, { name: string; about: string; out: string; in: string; overlaps: boolean }> = {
+  blend: {
+    name: 'Smooth blend',
+    about: 'One song fades out while the other fades in.',
+    out: 'M2 4C20 4 28 20 46 20',
+    in: 'M2 20C20 20 28 4 46 4',
+    overlaps: true,
+  },
+  bass: {
+    name: 'Bass swap',
+    about: 'Both songs play, then the bass switches from one to the other.',
+    out: 'M2 5H24V19H46',
+    in: 'M2 19H24V5H46',
+    overlaps: true,
+  },
+  echo: {
+    name: 'Echo out',
+    about: 'The first song stops and trails off in echoes while the second comes in.',
+    out: 'M4 20V4M12 20V8M20 20V12M28 20V16',
+    in: 'M26 20L34 4H46',
+    overlaps: false,
+  },
+  sweep: {
+    name: 'Filter sweep',
+    about: 'The first song thins out while the second opens up.',
+    out: 'M2 6H16Q30 6 38 20',
+    in: 'M10 20Q18 6 32 6H46',
+    overlaps: true,
+  },
+  cut: {
+    name: 'Quick cut',
+    about: 'Switches straight over, right on the beat.',
+    out: 'M2 5H23V20',
+    in: 'M25 20V5H46',
+    overlaps: false,
+  },
+};
 
-/** What is being heard. Times are on the audio clock. */
-interface Heard {
-  plan: MixPlan;
-  mixAt: number;
-  /** Which of the two songs the blend leaves and which it enters. */
-  from: 'first' | 'second';
-  to: 'first' | 'second';
-}
-
-interface Player {
-  /** Undefined once it has all been played. */
-  heard(now: number): Heard | undefined;
-  stop(): void;
+interface Loaded extends Song {
+  title: string;
+  levels: Float32Array;
+  /** The tempo and bar lines as found, before any correction. */
+  found: Grid;
 }
 
 function find<T extends Element = HTMLElement>(selector: string, within: ParentNode = document): T {
   return within.querySelector<T>(selector)!;
 }
 
-const panels = ['#first', '#second'].map((id) => {
-  const panel = find(id);
+const slots = ['.slot.first', '.slot.second'].map((selector) => {
+  const slot = find(selector);
   return {
-    file: find<HTMLInputElement>('input[type="file"]', panel),
-    name: find('.name', panel),
-    bpm: find('.bpm', panel),
-    bar: find<HTMLInputElement>('.bar', panel),
-    warning: find('.warning', panel),
-    buttons: [...panel.querySelectorAll('button')],
+    name: find('.name', slot),
+    warning: find('.warning', slot),
+    facts: find('.facts', slot),
+    choose: find('.choose', slot),
+    file: find<HTMLInputElement>('input', slot),
   };
 });
-const length = find<HTMLSelectElement>('#length');
-const status = find('#status');
-const message = find('#message');
-const oneWay = find('#one-way');
-const playButton = find<HTMLButtonElement>('#play');
-const repeatButton = find<HTMLButtonElement>('#repeat');
+const canvases = [find<HTMLCanvasElement>('#wave-first'), find<HTMLCanvasElement>('#wave-second')];
+const listenButton = find<HTMLButtonElement>('#listen');
+const swapButton = find<HTMLButtonElement>('#swap');
+const state = find('#state');
+const colours = ['--first', '--second'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name));
 
 const context = new AudioContext();
 /** A safety limit, for when the two songs add up to more than the speakers can take. */
 const limiter = new DynamicsCompressorNode(context, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 });
 limiter.connect(context.destination);
 
-const songs: (Song | undefined)[] = [undefined, undefined];
-/** How many files each panel has been given, to drop the reading of one that has since been replaced. */
+let songs: (Loaded | undefined)[] = [undefined, undefined];
+/** Goes up when a slot is given a file, to drop the reading of one that has since been replaced. */
 const loads = [0, 0];
+const reading = [false, false];
 
-/** Goes up with every change of settings. Work begun under an earlier number is thrown away. */
-let settings = 0;
-/** First song into second, once prepared. */
-let forward: Direction | undefined;
-/** Second song into first, which only Repeat uses. Prepared the first time it is wanted. */
-let backward: (() => Promise<Direction>) | undefined;
-/** Why there is no blend from the second song into the first, if there isn't. */
-let backwardProblem = '';
-/** Settles, without failing, once the last preparation asked for is over. */
-let lastPreparation: Promise<unknown> = Promise.resolve();
+let style: Style = 'blend';
+let bars = 8;
+/** The bar the first song leaves at, and the one the second song comes in at. */
+const points = { leave: 1, start: 1 };
 
-/** Goes up whenever playback is stopped, so that a start still in progress gives up. */
+/** The last preparation asked for. It is kept, so that listening twice prepares once. */
+let latest: { song: Loaded; key: string; prepared: Promise<Prepared> } | undefined;
+let settle: number | undefined;
+
+/** Goes up whenever the music is stopped, so that a start still in progress gives up. */
 let runs = 0;
-let player: Player | undefined;
-let timer: number | undefined;
-let startedAt = 0;
-/** True while Repeat is preparing audio in the background. */
-let rehearsing = false;
+let playing: { mixAt: number; endsAt: number; plan: MixPlan; stop(): void } | undefined;
+let gettingReady = false;
 
-async function load(slot: number, file: File): Promise<void> {
-  const panel = panels[slot];
+const pair = () => (songs[0] && songs[1] ? ([songs[0], songs[1]] as const) : undefined);
+/** A quick cut has no length of its own. One bar is kept at the first song's speed. */
+const chosenBars = () => (style === 'cut' ? 1 : bars);
+
+async function load(slot: number, data: Blob, file: string): Promise<void> {
   const turn = ++loads[slot];
-  songs[slot] = undefined;
-  panel.name.textContent = 'Reading…';
-  panel.bar.value = '';
-  showSong(slot);
-  void update();
-
-  let buffer: AudioBuffer;
+  stop();
+  reading[slot] = true;
+  slots[slot].warning.textContent = '';
+  show();
+  let song: Loaded | undefined;
   try {
-    buffer = await context.decodeAudioData(await file.arrayBuffer());
+    const read = await readSong(context, data, file);
+    const levels = loudness(mixDown(read.buffer), read.buffer.sampleRate);
+    song = { ...read, title: title(file), levels, found: { ...read.grid } };
   } catch {
-    if (turn !== loads[slot]) return;
-    panel.name.textContent = 'No song yet';
-    panel.warning.textContent = `Can't play ${file.name}`;
-    return;
+    // The slot keeps the song it had.
   }
   if (turn !== loads[slot]) return;
-
-  const mono = mixDown(buffer);
-  const { confidence, ...grid } = findGrid(mono, buffer.sampleRate, 0.25 * buffer.duration, 0.75 * buffer.duration);
-  songs[slot] = { file: file.name, buffer, duration: buffer.duration, grid, confidence, gain: matchGain(mono) };
-  panel.name.textContent = file.name.replace(/\.[^.]*$/, '');
-  panel.bar.value = String(slot === 0 ? defaultLeaveBar(songs[slot]!) : 1);
-  showSong(slot);
-  void update();
-}
-
-function mixDown(buffer: AudioBuffer): Float32Array {
-  const mono = new Float32Array(buffer.length);
-  for (let c = 0; c < buffer.numberOfChannels; c++) {
-    buffer.getChannelData(c).forEach((sample, i) => (mono[i] += sample / buffer.numberOfChannels));
-  }
-  return mono;
-}
-
-/** The bar nearest three quarters of the way through. */
-function defaultLeaveBar({ grid, duration }: Song): number {
-  return Math.max(1, nearestBar(grid, 0.75 * duration));
-}
-
-/** Multiplies a song's tempo, renumbering the chosen bar so that it stays at the same moment. */
-function changeTempo({ grid }: Song, bar: HTMLInputElement, factor: number): void {
-  const time = barTime(grid, bar.valueAsNumber);
-  grid.bpm *= factor;
-  // An empty box has no moment to keep.
-  if (!Number.isNaN(time)) bar.value = String(Math.max(1, nearestBar(grid, time)));
-}
-
-/** The number of the first bar that doesn't start before the song does. */
-function firstBarInside(grid: Grid): number {
-  // The tolerance matches planMix's, for a bar line that rounding has left just below 0.
-  return Math.max(1, Math.ceil(1 - (grid.firstBar + 1e-9) / barLength(grid)));
-}
-
-function showSong(slot: number): void {
-  const song = songs[slot];
-  const panel = panels[slot];
-  panel.bpm.textContent = song && song.confidence > 0 ? `${song.grid.bpm.toFixed(2)} BPM` : '';
-  panel.bar.disabled = !song;
-  for (const button of panel.buttons) button.disabled = !song;
-  panel.warning.textContent = !song || song.confidence >= UNSURE
-    ? ''
-    : song.confidence === 0
-      ? `Couldn't find a beat in ${song.file}`
-      : `Not sure about the beat in ${song.file}. Listen closely.`;
-}
-
-/** Plans a blend, or says in words why there is none. */
-function tryPlan(a: Song, b: Song, leaveBar: number, startBar: number, bars: number): MixPlan | string {
-  if (!Number.isInteger(leaveBar) || !Number.isInteger(startBar)) return 'Choose a bar number';
-  try {
-    return planMix(a, b, { leaveBar, startBar, bars });
-  } catch (error) {
-    return (error as Error).message;
-  }
-}
-
-/** Prepares one blend, after any preparation still going: side by side they only slow each other down. */
-function prepare(a: Track, b: Track, plan: MixPlan): Promise<Direction> {
-  const direction = lastPreparation.then(async () => ({ a, b, plan, prepared: await prepareIncoming(b.buffer, plan) }));
-  lastPreparation = direction.catch(() => {});
-  return direction;
-}
-
-/** Stops the music at once, and gets ready for the new settings once they have settled. */
-async function update(): Promise<void> {
-  const version = ++settings;
-  stop();
-  forward = backward = undefined;
-  backwardProblem = '';
-  playButton.disabled = repeatButton.disabled = true;
-  status.textContent = message.textContent = '';
-
-  const [a, b] = songs;
-  if (!a || !b || a.confidence === 0 || b.confidence === 0) return;
-
-  const bars = Number(length.value);
-  const plan = tryPlan(a, b, panels[0].bar.valueAsNumber, panels[1].bar.valueAsNumber, bars);
-  const back = tryPlan(b, a, defaultLeaveBar(b), firstBarInside(a.grid), bars);
-  if (typeof back !== 'string') {
-    let prepared: Promise<Direction> | undefined;
-    backward = () => (prepared ??= prepare(b, a, back));
+  reading[slot] = false;
+  if (song) {
+    songs[slot] = song;
+    choose();
   } else {
-    // planMix calls the song it leaves the first one, which here is the page's second.
-    backwardProblem = back.replace(/first|second/g, (word) => (word === 'first' ? 'second' : 'first'));
+    slots[slot].warning.textContent = `Can't play ${file}`;
   }
-  if (typeof plan === 'string') {
-    message.textContent = plan;
-    repeatButton.disabled = !backward;
-    return;
-  }
-  if (plan.bars < bars) {
-    message.textContent = `Shortened to ${plan.bars} ${plan.bars === 1 ? 'bar' : 'bars'} to fit the first song`;
-  }
+  changed();
+}
 
-  status.textContent = 'Second song: preparing…';
-  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-  // One begun under earlier settings can't be called off, so it is left to finish before the clock starts.
-  if (version === settings) await lastPreparation;
-  if (version !== settings) return;
-  const began = performance.now();
-  let direction: Direction;
+/** A file's name without its ending or a track number such as "06." or "01". */
+function title(file: string): string {
+  return file.replace(/\.[^.]*$/, '').replace(/^(\d{1,2}\.|0\d) +(?=.)/, '');
+}
+
+/** Picks the meeting points, style and length for the two songs. */
+function choose(): void {
+  const both = pair();
+  if (!both) return;
+  const [a, b] = both;
+  const fits = matchTempo(a.grid.bpm, b.grid.bpm).matched && a.confidence > 0 && b.confidence > 0;
+  style = fits ? 'blend' : 'echo';
+  bars = fits ? 8 : 2;
+  // Early enough for the whole mix to fit.
+  points.leave = inside(a, Math.min(defaultLeaveBar(a), lastBar(a) - bars + 1));
+  points.start = inside(b, firstStrongBar(b.levels, b.grid, firstBarInside(b.grid)));
+}
+
+/** The number of the last whole bar in the song. */
+function lastBar({ grid, duration }: Song): number {
+  return Math.floor((duration - grid.firstBar) / barLength(grid) + 1e-9);
+}
+
+/** The nearest whole bar that lies within the song. */
+function inside(song: Song, bar: number): number {
+  return Math.max(firstBarInside(song.grid), Math.min(bar, lastBar(song)));
+}
+
+/** The mix as chosen, or the reason there is none. */
+function plan(a: Song, b: Song): MixPlan | string {
+  const choice = { leaveBar: points.leave, startBar: points.start, bars: chosenBars() };
   try {
-    direction = await prepare(a, b, plan);
+    return planMix(a, b, choice, { mustMatch: STYLES[style].overlaps });
   } catch (error) {
-    console.error(error);
-    if (version === settings) {
-      status.textContent = '';
-      message.textContent = 'Couldn\'t get the second song ready';
-      repeatButton.disabled = !backward;
-    }
-    return;
+    const { message } = error as Error;
+    return matchTempo(a.grid.bpm, b.grid.bpm).matched ? message : `${message}. Try Echo out or Quick cut.`;
   }
-  if (version !== settings) return;
-
-  forward = direction;
-  const seconds = ((performance.now() - began) / 1000).toFixed(1);
-  status.textContent = `Second song: ${describeSpeed(plan.curve.rate)}, prepared in ${seconds} s`;
-  playButton.disabled = repeatButton.disabled = false;
 }
 
-function describeSpeed(rate: number): string {
-  const percent = (Math.abs(rate - 1) * 100).toFixed(1);
-  if (percent === '0.0') return 'same speed';
-  return `${rate < 1 ? 'slowed' : 'sped up'} ${percent}%`;
-}
-
-async function playOnce(): Promise<void> {
-  stop();
-  const run = runs;
-  const direction = forward;
-  await context.resume();
-  if (run !== runs || !direction) return;
-
-  const { a, b, plan, prepared } = direction;
-  const when = context.currentTime + START_DELAY;
-  const leadIn = Math.min(LEAD_IN, plan.leaveA);
-  const mix = scheduleMix(context, limiter, a, b, plan, prepared, { when, leadIn });
-  start({
-    heard: (now) => (now < mix.endsAt ? { plan, mixAt: mix.mixAt, from: 'first', to: 'second' } : undefined),
-    stop: () => mix.stop(),
+/** Gets the second song ready, unless it already is or is on its way. */
+function prepare(song: Loaded, mix: MixPlan): Promise<Prepared> {
+  const key = JSON.stringify([mix.startB, mix.curve, mix.renderSeconds]);
+  if (latest?.song === song && latest.key === key) return latest.prepared;
+  // One at a time: side by side they only slow each other down.
+  const before = latest?.prepared.catch(() => {}) ?? Promise.resolve();
+  const entry = { song, key, prepared: before.then(() => prepareIncoming(song.buffer, mix)) };
+  latest = entry;
+  entry.prepared.catch((error) => {
+    console.error(error);
+    if (latest === entry) latest = undefined;
   });
+  return entry.prepared;
 }
 
-async function playRepeatedly(): Promise<void> {
+/** Stops the music and brings the page up to date. */
+function changed(): void {
   stop();
-  const run = runs;
-  const first = forward;
-  const second = backward;
-  let problem = backwardProblem;
-  await context.resume();
-  if (run !== runs) return;
-
-  find('#now').textContent = 'Now: Preparing…';
-  const directions: (Direction & Pick<Heard, 'from' | 'to'>)[] = [];
-  if (first) directions.push({ ...first, from: 'first', to: 'second' });
-  try {
-    if (second) directions.push({ ...(await second()), from: 'second', to: 'first' });
-  } catch (error) {
-    // One direction is still worth repeating.
-    console.error(error);
-    problem = 'Couldn\'t get the first song ready';
-  }
-  if (run !== runs) return;
-  if (directions.length === 0) {
-    find('#now').textContent = 'Now: Nothing playing';
-    message.textContent = problem;
-    return;
-  }
-  if (directions.length === 1) {
-    const { from, to } = directions[0];
-    // Why the first song can't lead into the second is already on the page, in `message`.
-    oneWay.textContent = `Only playing ${from} song into ${to}${first ? `. ${problem}` : ''}`;
-  }
-
-  const repeat = new Repeat(context, limiter, directions, context.currentTime + START_DELAY);
-  let rehearsedAt: number | undefined;
-  start({
-    heard(now) {
-      repeat.tick();
-      const excerpt = repeat.excerpts.find((e) => now < e.endsAt);
-      if (!excerpt) return undefined;
-      const direction = directions[excerpt.direction];
-      if (excerpt.startsAt !== rehearsedAt) {
-        rehearsedAt = excerpt.startsAt;
-        void rehearse(direction);
-      }
-      const { plan, from, to } = direction;
-      return { plan, mixAt: excerpt.mixAt, from, to };
-    },
-    stop: () => repeat.stop(),
-  });
-}
-
-/**
- * Prepares a blend again and throws the result away. The finished app will get
- * songs ready while others play, so the long test has to include that work.
- */
-async function rehearse({ a, b, plan }: Direction): Promise<void> {
-  if (rehearsing) return;
-  rehearsing = true;
-  try {
-    await prepare(a, b, plan);
-  } catch (error) {
-    // Nothing being played depends on it.
-    console.error(error);
-  }
-  rehearsing = false;
-}
-
-/** Counts interruptions from now on. Each call of the result looks again, and describes them. */
-function watchInterruptions(): () => string {
-  // Not yet among TypeScript's own types.
-  const { playbackStats } = context as AudioContext & { playbackStats?: PlaybackStats };
-  if (!playbackStats) {
-    const stalls = new StallCounter();
-    return () => {
-      stalls.sample(performance.now(), context.currentTime);
-      return `Interruptions: ${stalls.count}`;
-    };
-  }
-  const underruns = new UnderrunCounter(playbackStats);
-  return () => {
-    underruns.sample(playbackStats);
-    const { count, lostSeconds } = underruns;
-    return `Interruptions: ${count}${count > 0 ? ` (${Math.round(lostSeconds * 1000)} ms lost)` : ''}`;
-  };
-}
-
-function start(started: Player): void {
-  player = started;
-  startedAt = context.currentTime;
-  const interruptions = watchInterruptions();
-  find('#interruptions').textContent = interruptions();
-  timer = window.setInterval(() => {
-    find('#interruptions').textContent = interruptions();
-    show();
-  }, TICK_MS);
   show();
+  window.clearTimeout(settle);
+  settle = window.setTimeout(() => {
+    const both = pair();
+    const mix = both && plan(...both);
+    if (typeof mix === 'object') prepare(both![1], mix).catch(() => {});
+  }, SETTLE_MS);
 }
 
-function show(): void {
-  const now = context.currentTime;
-  const heard = player?.heard(now);
-  if (!heard) return stop();
-  find('#now').textContent = `Now: ${describeMoment(heard, now)}`;
-  const elapsed = Math.floor(now - startedAt);
-  const digits = (n: number) => String(n).padStart(2, '0');
-  find('#time').textContent = `Time: ${digits(Math.floor(elapsed / 60))}:${digits(elapsed % 60)}`;
-}
+async function listen(): Promise<void> {
+  const both = pair();
+  const mix = both && plan(...both);
+  if (!both || typeof mix !== 'object') return;
+  const run = runs;
+  gettingReady = true;
+  show();
+  let prepared: Prepared;
+  try {
+    [prepared] = await Promise.all([prepare(both[1], mix), context.resume()]);
+  } catch {
+    if (run !== runs) return;
+    stop();
+    show();
+    state.textContent = "Couldn't get the second song ready. Try again.";
+    return;
+  }
+  if (run !== runs) return;
+  gettingReady = false;
 
-function describeMoment({ plan, mixAt, from, to }: Heard, now: number): string {
-  const { rate, hold, glide } = plan.curve;
-  if (now < mixAt) return `Playing ${from} song`;
-  if (now < mixAt + hold) return 'Blending';
-  if (rate !== 1 && now < mixAt + hold + glide) return 'Returning to natural speed';
-  return `Playing ${to} song`;
+  const [a, b] = both;
+  const volume = new GainNode(context);
+  volume.connect(limiter);
+  const leadIn = Math.min(LEAD_IN, mix.leaveA);
+  const timing = { when: context.currentTime + START_DELAY, leadIn };
+  const scheduled = scheduleMix(context, volume, a, b, mix, prepared, timing, style);
+  const { rate, hold, glide } = mix.curve;
+  const settled = hold + (sameSpeed(rate) ? 0 : glide) + AFTER;
+  const endsAt = Math.min(scheduled.mixAt + settled, scheduled.endsAt);
+  volume.gain.setValueAtTime(1, Math.max(endsAt - FADE_OUT, scheduled.mixAt));
+  volume.gain.linearRampToValueAtTime(0, endsAt);
+  playing = {
+    mixAt: scheduled.mixAt,
+    endsAt,
+    plan: mix,
+    stop() {
+      scheduled.stop();
+      volume.disconnect();
+    },
+  };
+  show();
+  requestAnimationFrame(follow);
 }
 
 function stop(): void {
   runs++;
-  window.clearInterval(timer);
-  player?.stop();
-  player = undefined;
-  oneWay.textContent = '';
-  find('#now').textContent = 'Now: Nothing playing';
+  gettingReady = false;
+  playing?.stop();
+  playing = undefined;
 }
 
-panels.forEach((panel, slot) => {
-  panel.file.addEventListener('change', () => {
-    const file = panel.file.files?.[0];
-    // Left filled in, it would ignore the same file being chosen again.
-    panel.file.value = '';
-    if (file) void load(slot, file);
-  });
-  panel.bar.addEventListener('input', () => void update());
-  for (const button of panel.buttons) {
-    button.addEventListener('click', () => {
-      const song = songs[slot]!;
-      const { tempo, shift } = button.dataset;
-      if (tempo) changeTempo(song, panel.bar, Number(tempo));
-      // Half a beat, in the direction given.
-      else song.grid.firstBar += (Number(shift) * 30) / song.grid.bpm;
-      showSong(slot);
-      void update();
-    });
+/** Keeps the page in step with the music. */
+function follow(): void {
+  if (!playing) return;
+  if (context.currentTime >= playing.endsAt) {
+    stop();
+    show();
+    return;
   }
-  showSong(slot);
+  showMoment();
+  draw();
+  requestAnimationFrame(follow);
+}
+
+const sameSpeed = (rate: number) => Math.abs(rate - 1) < SAME_SPEED;
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+function setText(element: Element, text: string): void {
+  // Setting the same text again would have it read out again.
+  if (element.textContent !== text) element.textContent = text;
+}
+
+function show(): void {
+  slots.forEach((slot, i) => {
+    const song = songs[i];
+    setText(slot.name, reading[i] ? 'Reading…' : song ? song.title : 'No song yet');
+    setText(slot.facts, song && !reading[i] ? `${tempo(song)}, ${clock(song.duration)}` : '');
+    setText(slot.choose, song ? 'Change file' : 'Choose file');
+    if (song && !reading[i] && !slot.warning.textContent?.startsWith("Can't")) {
+      setText(
+        slot.warning,
+        song.confidence >= UNSURE ? '' : song.confidence > 0 ? 'Not sure about the beat. Listen closely.' : "Couldn't find a beat",
+      );
+    }
+  });
+
+  const both = pair();
+  const busy = reading.includes(true);
+  swapButton.disabled = !both || busy;
+  find('#empty').hidden = both !== undefined || busy;
+  find('#mix').hidden = !both || busy;
+  if (!both || busy) return;
+
+  const [a, b] = both;
+  const mix = plan(a, b);
+  find('#leave').textContent = `${clock(barTime(a.grid, points.leave))} (bar ${points.leave})`;
+  find('#start').textContent = `${clock(barTime(b.grid, points.start))} (bar ${points.start})`;
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-style]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.style === style));
+  }
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-bars]')) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.bars) === bars));
+  }
+  find('#about').textContent = STYLES[style].about;
+  find('#lengths').hidden = style === 'cut';
+  find('#seconds').textContent = `about ${Math.max(1, Math.round(bars * barLength(a.grid)))} seconds`;
+  document.querySelectorAll('.tempo').forEach((element, i) => (element.textContent = `(${tempo(both[i])})`));
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-factor]')) {
+    const bpm = both[Number(button.dataset.song)].grid.bpm * Number(button.dataset.factor);
+    button.disabled = bpm < MIN_BPM || bpm > MAX_BPM;
+  }
+
+  listenButton.disabled = typeof mix === 'string';
+  listenButton.textContent = playing || gettingReady ? '■ Stop' : '▶ Listen';
+  if (playing) showMoment();
+  else setText(state, gettingReady ? 'Getting ready…' : typeof mix === 'string' ? mix : describe(mix, a, b));
+  draw();
+}
+
+const tempo = ({ grid, confidence }: Song) => (confidence > 0 ? `${Math.round(grid.bpm)} BPM` : 'No tempo');
+
+/** What will happen, in a sentence or two. */
+function describe({ bars: fitted, curve: { rate } }: MixPlan, a: Song, b: Song): string {
+  const percent = Math.max(1, Math.round(Math.abs(rate - 1) * 100));
+  const speed = !matchTempo(a.grid.bpm, b.grid.bpm).matched
+    ? 'Their speeds are too far apart to match, so each song keeps its own.'
+    : sameSpeed(rate)
+      ? 'Both songs already run at the same speed.'
+      : `The second song is ${rate < 1 ? 'slowed down' : 'sped up'} ${percent}% to match, then returns to normal.`;
+  if (fitted >= chosenBars()) return speed;
+  return `${speed} Shortened to ${fitted} ${fitted === 1 ? 'bar' : 'bars'}, because the first song ends.`;
+}
+
+function showMoment(): void {
+  const { mixAt, plan: mix } = playing!;
+  const t = context.currentTime - mixAt;
+  const { rate, hold, glide } = mix.curve;
+  const both = style === 'cut' ? 0 : hold;
+  setText(
+    state,
+    t < 0
+      ? 'First song'
+      : t < both
+        ? 'Both songs'
+        : !sameSpeed(rate) && t < hold + glide
+          ? 'Second song, returning to its normal speed'
+          : 'Second song',
+  );
+}
+
+function draw(): void {
+  const both = pair();
+  if (!both) return;
+  const [a, b] = both;
+  const mix = plan(a, b);
+  const { rate, matched } = matchTempo(a.grid.bpm, b.grid.bpm);
+  const planned = typeof mix === 'object' ? mix.bars : chosenBars();
+  const hold = planned * barLength(a.grid);
+  const curve: Curve = { rate: matched ? rate : 1, hold, glide: GLIDE_SECONDS };
+  const layout = {
+    scale: a.grid,
+    overlap: style === 'cut' ? 0 : hold,
+    playhead: playing && context.currentTime - playing.mixAt,
+  };
+  const lanes: Lane[] = [
+    { ...a, at: barTime(a.grid, points.leave), colour: colours[0], side: 'before' },
+    { ...b, at: barTime(b.grid, points.start), curve, colour: colours[1], side: 'after' },
+  ];
+  lanes.forEach((lane, i) => drawLane(canvases[i], lane, layout));
+}
+
+function setPoint(which: 'leave' | 'start', bar: number): void {
+  const song = songs[which === 'leave' ? 0 : 1]!;
+  const next = inside(song, bar);
+  if (next === points[which]) return;
+  points[which] = next;
+  changed();
+}
+
+/** Changes a song's bar lines, keeping its point at the same moment as nearly as the new ones allow. */
+function correct(slot: 0 | 1, change: (grid: Grid) => void): void {
+  const song = songs[slot]!;
+  const which = slot === 0 ? 'leave' : 'start';
+  const moment = barTime(song.grid, points[which]);
+  change(song.grid);
+  points[which] = inside(song, nearestBar(song.grid, moment));
+  changed();
+}
+
+for (const [key, { name, out, in: into }] of Object.entries(STYLES)) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.style = key;
+  button.innerHTML = `<svg viewBox="0 0 48 24" aria-hidden="true"><path d="${out}"/><path d="${into}"/></svg>${name}`;
+  button.addEventListener('click', () => {
+    style = key as Style;
+    changed();
+  });
+  find('#styles').append(button);
+}
+
+slots.forEach(({ file }, slot) => {
+  file.addEventListener('change', () => {
+    const chosen = file.files?.[0];
+    // Left filled in, it would ignore the same file being chosen again.
+    file.value = '';
+    if (chosen) void load(slot, chosen, chosen.name);
+  });
 });
-length.addEventListener('input', () => void update());
-playButton.addEventListener('click', () => void playOnce());
-repeatButton.addEventListener('click', () => void playRepeatedly());
-find('#stop').addEventListener('click', stop);
+
+for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-point]')) {
+  const which = button.dataset.point as 'leave' | 'start';
+  button.addEventListener('click', () => setPoint(which, points[which] + Number(button.dataset.by)));
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-bars]')) {
+  button.addEventListener('click', () => {
+    bars = Number(button.dataset.bars);
+    changed();
+  });
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-shift]')) {
+  button.addEventListener('click', () =>
+    correct(1, (grid) => (grid.firstBar += (Number(button.dataset.shift) * 30) / grid.bpm)),
+  );
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-factor]')) {
+  button.addEventListener('click', () =>
+    correct(Number(button.dataset.song) as 0 | 1, (grid) => (grid.bpm *= Number(button.dataset.factor))),
+  );
+}
+find('#reset').addEventListener('click', () => {
+  for (const song of songs) Object.assign(song!.grid, song!.found);
+  choose();
+  changed();
+});
+swapButton.addEventListener('click', () => {
+  songs = [songs[1], songs[0]];
+  for (const { warning } of slots) warning.textContent = '';
+  choose();
+  changed();
+});
+listenButton.addEventListener('click', () => {
+  if (!playing && !gettingReady) return void listen();
+  stop();
+  show();
+});
+
+canvases.forEach((canvas) => {
+  const which = canvas.dataset.point as 'leave' | 'start';
+  let drag: { x: number; bar: number } | undefined;
+  canvas.addEventListener('pointerdown', (event) => {
+    drag = { x: event.clientX, bar: points[which] };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    const both = pair();
+    if (!drag || !both) return;
+    const [a, b] = both;
+    const seconds = (event.clientX - drag.x) * secondsPerPixel(a.grid, canvas.clientWidth);
+    const { rate, matched } = matchTempo(a.grid.bpm, b.grid.bpm);
+    const moved = which === 'leave' ? seconds / barLength(a.grid) : (seconds * (matched ? rate : 1)) / barLength(b.grid);
+    setPoint(which, drag.bar - Math.round(moved));
+  });
+  for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => (drag = undefined));
+});
+window.addEventListener('resize', draw);
+
+async function loadDefault(slot: number, file: string): Promise<void> {
+  const response = await fetch(`./${encodeURIComponent(file)}`).catch(() => undefined);
+  // The development server answers with a page when there is no such file.
+  if (!response?.ok || response.headers.get('content-type')?.includes('html')) return;
+  // By now a file may have been chosen by hand.
+  if (loads[slot] === 0) await load(slot, await response.blob(), file);
+}
+
+show();
+DEFAULT_SONGS.forEach((file, slot) => void loadDefault(slot, file));

@@ -4,79 +4,96 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
-    <title>Party Mixer: sound test</title>
+    <title>Party Mixer: transition test</title>
   </head>
   <body>
     <main>
-      <h1>Sound test</h1>
-      <fieldset class="song" id="first">
-        <legend>First song</legend>
-        <div class="row">
-          <label class="file">Choose file<input type="file" accept="audio/*" /></label>
-          <span class="name">No song yet</span>
-          <span class="bpm"></span>
-          <span class="pair">
-            <button type="button" data-tempo="0.5" title="Halve the tempo">½</button>
-            <button type="button" data-tempo="2" title="Double the tempo">×2</button>
-          </span>
-        </div>
-        <div class="row">
-          <label>Leave at bar <input type="number" class="bar" step="1" /></label>
-          <span class="pair">
-            <span>Bar line</span>
+      <h1 class="hidden">Transition test</h1>
+      <div class="slots">
+        <section class="slot first" aria-label="First song">
+          <p class="soft small">First song</p>
+          <h2 class="name">No song yet</h2>
+          <p class="warning" aria-live="polite"></p>
+          <div class="foot">
+            <span class="facts soft"></span>
+            <label class="button file"><span class="choose">Choose file</span><input type="file" accept="audio/*" /></label>
+          </div>
+        </section>
+        <button type="button" id="swap" aria-label="Swap the two songs">⇄ Swap</button>
+        <section class="slot second" aria-label="Second song">
+          <p class="soft small">Second song</p>
+          <h2 class="name">No song yet</h2>
+          <p class="warning" aria-live="polite"></p>
+          <div class="foot">
+            <span class="facts soft"></span>
+            <label class="button file"><span class="choose">Choose file</span><input type="file" accept="audio/*" /></label>
+          </div>
+        </section>
+      </div>
+      <p id="empty" class="soft">Choose two songs to hear one lead into the other. They stay on this computer.</p>
+      <div id="mix" hidden>
+        <section class="meet" aria-label="Where the songs meet">
+          <div class="point">
+            <span><b class="first">First song</b> starts to leave at <span id="leave"></span></span>
+            <span class="step">
+              <button type="button" class="icon" data-point="leave" data-by="-1" aria-label="First song: one bar earlier">◀</button>
+              <span class="soft small">1 bar</span>
+              <button type="button" class="icon" data-point="leave" data-by="1" aria-label="First song: one bar later">▶</button>
+            </span>
+          </div>
+          <canvas id="wave-first" data-point="leave"></canvas>
+          <canvas id="wave-second" data-point="start"></canvas>
+          <div class="point">
+            <span><b class="second">Second song</b> comes in at <span id="start"></span></span>
+            <span class="step">
+              <button type="button" class="icon" data-point="start" data-by="-1" aria-label="Second song: one bar earlier">◀</button>
+              <span class="soft small">1 bar</span>
+              <button type="button" class="icon" data-point="start" data-by="1" aria-label="Second song: one bar later">▶</button>
+            </span>
+          </div>
+          <p class="hint soft small">Drag either song sideways to change where they meet. Yellow is where both play.</p>
+        </section>
+        <section class="listen">
+          <button type="button" id="listen" class="main">▶ Listen</button>
+          <p id="state" aria-live="polite"></p>
+        </section>
+        <section class="styles" aria-label="Transition style">
+          <div id="styles"></div>
+          <p id="about" class="soft small"></p>
+          <div id="lengths">
+            <span>Length in bars</span>
+            <button type="button" data-bars="1">1</button>
+            <button type="button" data-bars="2">2</button>
+            <button type="button" data-bars="4">4</button>
+            <button type="button" data-bars="8">8</button>
+            <button type="button" data-bars="16">16</button>
+            <span id="seconds" class="soft"></span>
+          </div>
+        </section>
+        <details>
+          <summary>Beats sound off?</summary>
+          <div class="fix">
+            <p>Move the second song by half a beat, then listen again.</p>
             <button type="button" data-shift="-1">◀ ½ beat</button>
             <button type="button" data-shift="1">½ beat ▶</button>
-          </span>
-        </div>
-        <p class="warning" aria-live="polite"></p>
-      </fieldset>
-      <fieldset class="song" id="second">
-        <legend>Second song</legend>
-        <div class="row">
-          <label class="file">Choose file<input type="file" accept="audio/*" /></label>
-          <span class="name">No song yet</span>
-          <span class="bpm"></span>
-          <span class="pair">
-            <button type="button" data-tempo="0.5" title="Halve the tempo">½</button>
-            <button type="button" data-tempo="2" title="Double the tempo">×2</button>
-          </span>
-        </div>
-        <div class="row">
-          <label>Start at bar <input type="number" class="bar" step="1" /></label>
-          <span class="pair">
-            <span>Bar line</span>
-            <button type="button" data-shift="-1">◀ ½ beat</button>
-            <button type="button" data-shift="1">½ beat ▶</button>
-          </span>
-        </div>
-        <p class="warning" aria-live="polite"></p>
-      </fieldset>
-      <div class="row">
-        <label>
-          Length
-          <select id="length">
-            <option value="1">1 bar</option>
-            <option value="2">2 bars</option>
-            <option value="4">4 bars</option>
-            <option value="8" selected>8 bars</option>
-            <option value="16">16 bars</option>
-          </select>
-        </label>
-        <span id="status" aria-live="polite"></span>
+          </div>
+          <div class="fix">
+            <p>First song's speed looks wrong <span class="tempo soft"></span></p>
+            <button type="button" data-song="0" data-factor="0.5">Halve it</button>
+            <button type="button" data-song="0" data-factor="2">Double it</button>
+          </div>
+          <div class="fix">
+            <p>Second song's speed looks wrong <span class="tempo soft"></span></p>
+            <button type="button" data-song="1" data-factor="0.5">Halve it</button>
+            <button type="button" data-song="1" data-factor="2">Double it</button>
+          </div>
+          <div class="fix">
+            <p>Go back to the app's own choices.</p>
+            <button type="button" id="reset">Reset</button>
+          </div>
+        </details>
       </div>
-      <p id="message" class="warning" aria-live="polite"></p>
-      <p id="one-way" class="warning" aria-live="polite"></p>
-      <div class="row">
-        <button type="button" id="play" class="primary" disabled>Play the transition</button>
-        <button type="button" id="repeat" disabled>Repeat for 30 minutes</button>
-        <button type="button" id="stop">Stop</button>
-      </div>
-      <div class="row readout">
-        <span id="now" data-testid="now" aria-live="polite">Now: Nothing playing</span>
-        <span id="interruptions">Interruptions: 0</span>
-        <span id="time">Time: 00:00</span>
-      </div>
-      <p class="small"><a href="./licences.txt" target="_blank">Licences</a></p>
+      <p class="small"><a href="./long-test.html">30-minute test</a> · <a href="./licences.txt" target="_blank">Licences</a></p>
     </main>
     <script type="module" src="./src/main.ts"></script>
   </body>

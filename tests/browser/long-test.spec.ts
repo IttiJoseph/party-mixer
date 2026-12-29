@@ -1,16 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-
-const RATE = 22050;
-
-// Playwright takes files as Node's Buffer. Only what is used here is declared, to do without all of
-// Node's types.
-interface Buffer extends Uint8Array {
-  write(text: string, at: number): number;
-  writeUInt32LE(value: number, at: number): number;
-  writeUInt16LE(value: number, at: number): number;
-  writeInt16LE(value: number, at: number): number;
-}
-declare const Buffer: { alloc(size: number): Buffer; from(text: string): Buffer };
+import { RATE, clicks, text, wav, type Buffer } from './sounds';
 
 interface Started {
   /** When on the audio clock it was told to start. */
@@ -84,39 +73,8 @@ test.beforeEach(async ({ page }) => {
       return new Promise((resolve) => window.held.push(() => void rendered.then(resolve)));
     };
   });
-  await page.goto('/');
+  await page.goto('/long-test.html');
 });
-
-/** A mono 16-bit WAV file. */
-function wav(samples: Float32Array): Buffer {
-  const file = Buffer.alloc(44 + samples.length * 2);
-  file.write('RIFF', 0);
-  file.writeUInt32LE(file.length - 8, 4);
-  file.write('WAVEfmt ', 8);
-  file.writeUInt32LE(16, 16);
-  file.writeUInt16LE(1, 20);
-  file.writeUInt16LE(1, 22);
-  file.writeUInt32LE(RATE, 24);
-  file.writeUInt32LE(RATE * 2, 28);
-  file.writeUInt16LE(2, 32);
-  file.writeUInt16LE(16, 34);
-  file.write('data', 36);
-  file.writeUInt32LE(samples.length * 2, 40);
-  samples.forEach((v, i) => file.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), 44 + i * 2));
-  return file;
-}
-
-/** A short tone on every beat, the first at 0.1 s. */
-function clicks(bpm: number, seconds: number): Float32Array {
-  const data = new Float32Array(Math.round(seconds * RATE));
-  for (let beat = 0.1; beat < seconds; beat += 60 / bpm) {
-    const start = Math.round(beat * RATE);
-    for (let i = 0; i < 0.03 * RATE && start + i < data.length; i++) {
-      data[start + i] = 0.6 * Math.exp(-i / RATE / 0.006) * Math.sin((2 * Math.PI * 1000 * i) / RATE);
-    }
-  }
-  return data;
-}
 
 /** A patter of clicks at uneven moments, about 30 a second, so there is no clear beat. */
 function patter(seconds: number): Float32Array {
@@ -218,7 +176,7 @@ test('starts with the last bar and 8 bars chosen', async ({ page }) => {
 test('names a file it can’t read', async ({ page }) => {
   await choose(page, 'First', 'one.wav', wav(clicks(120, 40)));
   await expect(group(page, 'First')).toContainText('120.00 BPM');
-  await choose(page, 'Second', 'broken.mp3', Buffer.from('this is not music'));
+  await choose(page, 'Second', 'broken.mp3', text('this is not music'));
   await expect(page.getByText('Can\'t play broken.mp3')).toBeVisible();
   await expect(group(page, 'First')).toContainText('one');
   await expect(group(page, 'First')).toContainText('120.00 BPM');
@@ -502,7 +460,7 @@ test('prepares once after a run of changes, and times only that', async ({ page 
 
 test('the same file can be chosen again', async ({ page }) => {
   const input = group(page, 'Second').getByLabel('Choose file');
-  await choose(page, 'Second', 'broken.mp3', Buffer.from('this is not music'));
+  await choose(page, 'Second', 'broken.mp3', text('this is not music'));
   await expect(page.getByText('Can\'t play broken.mp3')).toBeVisible();
   // With nothing left in it, the browser reports any choice as a change.
   await expect(input).toHaveValue('');

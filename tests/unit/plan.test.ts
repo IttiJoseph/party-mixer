@@ -61,3 +61,11 @@ test('treats a bar line a rounding error before the start as the start', () => {
   const p = planMix(a, { ...b, grid: { bpm: 125, firstBar: -1e-15 } }, { leaveBar: 81, startBar: 1, bars: 8 });
   expect(p.startB).toBe(0);
 });
+
+test('plays song B at its own speed when the tempos need not match and are too far apart', () => {
+  const far = { ...b, grid: { bpm: 100, firstBar: 0 } };
+  const p = planMix(a, far, { leaveBar: 81, startBar: 1, bars: 2 }, { mustMatch: false });
+  expect(p.curve.rate).toBe(1);
+  // Close enough to match is still matched.
+  expect(planMix(a, b, { leaveBar: 81, startBar: 1, bars: 2 }, { mustMatch: false }).curve.rate).toBe(0.96);
+});

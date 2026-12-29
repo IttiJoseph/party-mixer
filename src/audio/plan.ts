@@ -1,7 +1,7 @@
 import { timeAt, type Curve } from './curve';
 import { barLength, barTime, matchTempo, type Grid } from './tempo';
 
-const GLIDE_SECONDS = 30;
+export const GLIDE_SECONDS = 30;
 /** Prepared audio runs this far past the glide, to leave room to rejoin the original. */
 const TAIL_SECONDS = 1;
 
@@ -37,10 +37,17 @@ function pointInSong(grid: Grid, bar: number): number {
 /**
  * Plans a blend from song `a` into song `b`, shortened if `a` is nearly over.
  * Throws, with a message fit to show on screen, if there is no blend to make.
+ * Without `mustMatch`, tempos too far apart are allowed, and `b` keeps its own.
  */
-export function planMix(a: Song, b: Song, choice: { leaveBar: number; startBar: number; bars: number }): MixPlan {
-  const { rate, matched } = matchTempo(a.grid.bpm, b.grid.bpm);
-  if (!matched) throw new Error('These songs are too far apart in tempo to match');
+export function planMix(
+  a: Song,
+  b: Song,
+  choice: { leaveBar: number; startBar: number; bars: number },
+  { mustMatch = true } = {},
+): MixPlan {
+  const match = matchTempo(a.grid.bpm, b.grid.bpm);
+  const rate = match.matched ? match.rate : 1;
+  if (!match.matched && mustMatch) throw new Error('These songs are too far apart in tempo to match');
 
   const leaveA = pointInSong(a.grid, choice.leaveBar);
   // The tolerance keeps a bar ending exactly at the song's end from being lost to rounding error.

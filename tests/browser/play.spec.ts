@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import type { Style } from '../../src/audio/play';
 import type {} from './harness';
 
 test.beforeEach(async ({ page }) => {
@@ -198,4 +199,119 @@ test('stop silences everything and can be called again', async ({ page }) => {
 
   expect(result.before).toBeGreaterThan(0.2);
   expect(result.after).toBe(0);
+});
+
+/**
+ * How loud each song is on its own, as a tone, around the given moments of a mix that starts at 2 s
+ * and lasts 8 s. 1 is the tone's full level.
+ */
+async function levels(page: Page, style: Style, hz: number, times: number[]): Promise<{ a: number[]; b: number[] }> {
+  return page.evaluate(
+    async ({ style, hz, times }) => {
+      const { tone, peak, planMix, prepareIncoming, renderMix } = window.h;
+      const a = tone(hz, 40, 48000);
+      const b = tone(hz, 60, 48000);
+      const song = { grid: { bpm: 120, firstBar: 0 }, duration: 40 };
+      const plan = planMix(song, { ...song, duration: 60 }, { leaveBar: 5, startBar: 3, bars: 4 });
+      const prepared = await prepareIncoming(b, plan);
+      const timing = { when: 0, leadIn: 2 };
+      const measure = async (gainA: number, gainB: number) => {
+        const { audio } = await renderMix(
+          { buffer: a, gain: gainA }, { buffer: b, gain: gainB }, plan, prepared, timing, 14, style,
+        );
+        return times.map((time) => peak(audio, time - 0.05, time + 0.05) / 0.5);
+      };
+      return { a: await measure(1, 0), b: await measure(0, 1) };
+    },
+    { style, hz, times },
+  );
+}
+
+test('bass swap plays one bass at a time and swaps halfway', async ({ page }) => {
+  const bass = await levels(page, 'bass', 50, [1.5, 5.8, 6.7, 11]);
+  expect(bass.a[0]).toBeCloseTo(1, 1);
+  expect(bass.a[1]).toBeGreaterThan(0.9);
+  expect(bass.b[1]).toBeLessThan(0.1);
+  expect(bass.a[2]).toBeLessThan(0.1);
+  expect(bass.b[2]).toBeGreaterThan(0.9);
+  expect(bass.a[3]).toBe(0);
+
+  const high = await levels(page, 'bass', 3000, [5.8, 6.2]);
+  for (const level of [...high.a, ...high.b]) expect(level).toBeGreaterThan(0.85);
+});
+
+test('filter sweep thins song A out and opens song B up', async ({ page }) => {
+  const low = await levels(page, 'sweep', 50, [1.5, 6, 11]);
+  const high = await levels(page, 'sweep', 6000, [3.5, 6, 11]);
+  expect(low.a[0]).toBeCloseTo(1, 1);
+  expect(low.a[1]).toBeLessThan(0.1);
+  expect(high.a[1]).toBeGreaterThan(0.8);
+  expect(low.b[1]).toBeGreaterThan(0.8);
+  expect(high.b[0]).toBeLessThan(0.1);
+  expect(high.b[2]).toBeCloseTo(1, 1);
+});
+
+test('quick cut switches straight over', async ({ page }) => {
+  const { a, b } = await levels(page, 'cut', 440, [1.9, 2.1, 11]);
+  expect(a[0]).toBeCloseTo(1, 1);
+  expect(b[0]).toBe(0);
+  expect(a[1]).toBe(0);
+  expect(b[1]).toBeGreaterThan(0.9);
+  expect(b[2]).toBeCloseTo(1, 1);
+});
+
+test('echo out repeats song A’s last beat, quieter each time', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { clicks, clickTimes, peak, planMix, prepareIncoming, renderMix } = window.h;
+    const a = clicks(120, 40, 0, 48000, 2);
+    // Too far apart in tempo to match, which doesn't matter to this style.
+    const b = clicks(100, 60, 0, 48000, 2);
+    const plan = planMix(
+      { grid: { bpm: 120, firstBar: 0 }, duration: a.duration },
+      { grid: { bpm: 100, firstBar: 0 }, duration: b.duration },
+      { leaveBar: 5, startBar: 3, bars: 2 },
+      { mustMatch: false },
+    );
+    const prepared = await prepareIncoming(b, plan);
+    const { audio } = await renderMix(
+      { buffer: a, gain: 1 }, { buffer: b, gain: 0 }, plan, prepared, { when: 0, leadIn: 2 }, 10, 'echo',
+    );
+    // The mix starts at 2 s, so the last beat heard is the one at 1.5 s.
+    const beats = [2, 2.5, 3, 3.5];
+    return {
+      rate: plan.curve.rate,
+      late: clickTimes(audio, beats).map((time, i) => Math.abs(time - beats[i])),
+      peaks: [1.5, ...beats].map((time) => peak(audio, time - 0.02, time + 0.05)),
+      after: peak(audio, 6.05, 10),
+    };
+  });
+  expect(result.rate).toBe(1);
+  for (const late of result.late) expect(late).toBeLessThan(0.02);
+  for (let i = 1; i < result.peaks.length; i++) {
+    expect(result.peaks[i]).toBeLessThan(result.peaks[i - 1]);
+    expect(result.peaks[i]).toBeGreaterThan(0.01);
+  }
+  expect(result.after).toBeLessThan(1e-4);
+});
+
+test('stop also silences the echoes', async ({ page }) => {
+  const after = await page.evaluate(async () => {
+    const { clicks, tone, peak, planMix, prepareIncoming, scheduleMix } = window.h;
+    const song = { grid: { bpm: 120, firstBar: 0 }, duration: 40 };
+    const a = clicks(120, 40, 0, 48000, 2);
+    const b = tone(330, 40, 48000);
+    const plan = planMix(song, song, { leaveBar: 5, startBar: 3, bars: 4 });
+    const prepared = await prepareIncoming(b, plan);
+    const context = new OfflineAudioContext(2, 12 * 48000, 48000);
+    const mix = scheduleMix(
+      context, context.destination, { buffer: a, gain: 1 }, { buffer: b, gain: 1 }, plan, prepared,
+      { when: 0, leadIn: 2 }, 'echo',
+    );
+    context.suspend(3).then(() => {
+      mix.stop();
+      context.resume();
+    });
+    return peak(await context.startRendering(), 3.01, 12);
+  });
+  expect(after).toBe(0);
 });

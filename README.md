@@ -4,8 +4,8 @@ A simple tool for mixing music at a house party, for hosts who are not DJs.
 Pick your songs, choose how each one leads into the next, and go back to your
 guests. It runs in desktop Chrome, and your songs stay on your computer.
 
-**Status:** early development. The first step, now built, is a sound test: two songs,
-matched in tempo, blended once.
+**Status:** early development. The first version, now built, is a test page: choose
+two songs, pick where and how one leads into the other, and listen.
 See the [roadmap](docs/ROADMAP.md) for what's next and how to help.
 
 ## Running it
@@ -18,6 +18,8 @@ npm run dev
 ```
 
 Then open the address it prints in Chrome.
+
+Your own songs can sit in the project folder. Audio files there are never committed.
 
 Other commands:
 

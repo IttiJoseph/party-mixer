@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Party Mixer: 30-minute test</title>
+  </head>
+  <body>
+    <main>
+      <h1>30-minute test</h1>
+      <fieldset class="song" id="first">
+        <legend>First song</legend>
+        <div class="row">
+          <label class="file">Choose file<input type="file" accept="audio/*" /></label>
+          <span class="name">No song yet</span>
+          <span class="bpm"></span>
+          <span class="pair">
+            <button type="button" data-tempo="0.5" title="Halve the tempo">½</button>
+            <button type="button" data-tempo="2" title="Double the tempo">×2</button>
+          </span>
+        </div>
+        <div class="row">
+          <label>Leave at bar <input type="number" class="bar" step="1" /></label>
+          <span class="pair">
+            <span>Bar line</span>
+            <button type="button" data-shift="-1">◀ ½ beat</button>
+            <button type="button" data-shift="1">½ beat ▶</button>
+          </span>
+        </div>
+        <p class="warning" aria-live="polite"></p>
+      </fieldset>
+      <fieldset class="song" id="second">
+        <legend>Second song</legend>
+        <div class="row">
+          <label class="file">Choose file<input type="file" accept="audio/*" /></label>
+          <span class="name">No song yet</span>
+          <span class="bpm"></span>
+          <span class="pair">
+            <button type="button" data-tempo="0.5" title="Halve the tempo">½</button>
+            <button type="button" data-tempo="2" title="Double the tempo">×2</button>
+          </span>
+        </div>
+        <div class="row">
+          <label>Start at bar <input type="number" class="bar" step="1" /></label>
+          <span class="pair">
+            <span>Bar line</span>
+            <button type="button" data-shift="-1">◀ ½ beat</button>
+            <button type="button" data-shift="1">½ beat ▶</button>
+          </span>
+        </div>
+        <p class="warning" aria-live="polite"></p>
+      </fieldset>
+      <div class="row">
+        <label>
+          Length
+          <select id="length">
+            <option value="1">1 bar</option>
+            <option value="2">2 bars</option>
+            <option value="4">4 bars</option>
+            <option value="8" selected>8 bars</option>
+            <option value="16">16 bars</option>
+          </select>
+        </label>
+        <span id="status" aria-live="polite"></span>
+      </div>
+      <p id="message" class="warning" aria-live="polite"></p>
+      <p id="one-way" class="warning" aria-live="polite"></p>
+      <div class="row">
+        <button type="button" id="play" class="primary" disabled>Play the transition</button>
+        <button type="button" id="repeat" disabled>Repeat for 30 minutes</button>
+        <button type="button" id="stop">Stop</button>
+      </div>
+      <div class="row readout">
+        <span id="now" data-testid="now" aria-live="polite">Now: Nothing playing</span>
+        <span id="interruptions">Interruptions: 0</span>
+        <span id="time">Time: 00:00</span>
+      </div>
+      <p class="small"><a href="./">Transition test</a> · <a href="./licences.txt" target="_blank">Licences</a></p>
+    </main>
+    <script type="module" src="./src/long-test.ts"></script>
+  </body>
+</html>

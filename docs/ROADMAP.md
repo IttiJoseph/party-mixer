@@ -13,8 +13,8 @@ tempos and plays the transitions. You don't need to know how to DJ.
 - [Clickable mockup](mockup/queue-layouts.html): download it and open it in a
   browser. We chose the **Setlist** tab as the main screen, with a zoomed-in
   timeline for editing a transition.
-- [MVP mockup](mockup/mvp.html): the first version, one screen for testing the
-  transition between two songs. Waiting for feedback.
+- [MVP mockup](mockup/mvp.html): the design of the first version, one screen for
+  testing the transition between two songs. **It's built:** run the project to use it.
 - [Party screens mockup](mockup/party-screens.html): how the setlist, music folder
   and party mode could look later.
 
@@ -23,9 +23,9 @@ tempos and plays the transitions. You don't need to know how to DJ.
 | Stage | What happens in it | Status |
 |---|---|---|
 | 1. Concept | Decide what the app does, who it's for and how it behaves | **Done** |
-| 2. Prototype | Prove that two songs can be blended well in a browser | **Built. Needs listening tests** |
+| 2. Prototype (MVP) | Prove that two songs can be mixed well in a browser, with five transition styles | **Built. Needs listening tests** |
 | 3. UI design | Design every screen, and try the designs on people | **Started.** Main layout chosen, rough mockup made |
-| 4. Backend | Song scanning, saved data and the mixing engine | Not started, apart from the prototype's blend |
+| 4. Backend | Song scanning, saved data and the mixing engine | Not started, apart from the MVP's five transition styles |
 | 5. Frontend | Build the designed screens and connect them to the backend | Not started |
 | 6. Testing | Try to break it, then rehearse on the party laptop and speakers | Not started |
 | 7. Release | Publish the finished app and write a short how-to | Not started. Automatic publishing is set up but hasn't been run |

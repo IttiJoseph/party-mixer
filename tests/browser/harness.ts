@@ -1,7 +1,7 @@
 /** Puts the audio code and some test helpers on `window.h`, for the Playwright tests. */
 import { timeAt } from '../../src/audio/curve';
 import { planMix, type MixPlan } from '../../src/audio/plan';
-import { scheduleMix, type Track } from '../../src/audio/play';
+import { scheduleMix, type Style, type Track } from '../../src/audio/play';
 import { prepareIncoming, type Prepared } from '../../src/audio/prepare';
 import { Repeat } from '../../src/audio/repeat';
 
@@ -74,9 +74,10 @@ async function renderMix(
   prepared: Prepared,
   timing: { when: number; leadIn: number },
   seconds: number,
+  style?: Style,
 ): Promise<{ audio: AudioBuffer; mixAt: number; endsAt: number }> {
   const context = new OfflineAudioContext(2, Math.ceil(seconds * 48000), 48000);
-  const { mixAt, endsAt } = scheduleMix(context, context.destination, a, b, plan, prepared, timing);
+  const { mixAt, endsAt } = scheduleMix(context, context.destination, a, b, plan, prepared, timing, style);
   return { audio: await context.startRendering(), mixAt, endsAt };
 }
 

@@ -57,6 +57,8 @@ second.
 ### Not done yet
 
 - Anyone listening.
+- Listening to the five transition styles. They were measured with generated tones,
+  and all five play with the two songs above.
 - Playing real songs through the return to natural speed, or through the moment
   after it when the app hands over to the original recording. Only generated
   sounds have been through those.
@@ -67,9 +69,14 @@ second.
 
 ## Before you listen
 
+There are two pages. The main one is for listening to a transition and comparing
+styles. The **30-minute test**, linked at the bottom of it, repeats a smooth blend and
+counts interruptions. Settings aren't shared between the two.
+
 - **Use ordinary songs**, not clips cut from DJ sets. This page assumes that each
   file keeps one speed from start to end.
-- **If the beats sound off**, press **½ beat ▶** on the second song and play the
+- **If the beats sound off**, press **½ beat ▶** (on the main page, under
+  **Beats sound off?**) and play the
   blend again. Do this up to a few times. The app can't tell which beat starts a
   bar, so a miscount like this is expected and can be fixed. It is not a failure.
 - **Write down the settings that worked.** They aren't saved, so you will have to
@@ -90,7 +97,7 @@ Try the two songs above, and also a pair whose speeds differ by 4 to 6%.
 |---|---|---|
 | Computer model | | |
 | Songs and bars used (first song leaves at, second starts at) | | |
-| Length used | | |
+| Style and length used | | |
 | Correction buttons pressed (which song, which button, how many times) | | |
 | Do the beats sound together? | | |
 | Can you notice the return to natural speed? | | |
@@ -101,7 +108,8 @@ Try the two songs above, and also a pair whose speeds differ by 4 to 6%.
 
 The songs are not part of the app, so they need to be on the Mac. Open the app
 in Chrome, choose the songs, and enter the same bars, length and corrections as on
-the PC. Listen to one blend, then press **Repeat for 30 minutes**.
+the PC. Listen to one blend, then open the **30-minute test**, choose the songs again
+and press **Repeat for 30 minutes**.
 
 While it plays, Repeat also gets a song ready in the background once per excerpt,
 as the finished app will have to. So the 30 minutes test both jobs at once.
