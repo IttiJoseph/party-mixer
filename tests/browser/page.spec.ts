@@ -36,7 +36,7 @@ declare global {
     renders: { began: number; ended?: number }[];
     /** The context the page plays through. */
     live: AudioContext;
-    /** Keeps the audio thread busy for this many milliseconds. Set up by `addBlocker`. */
+    /** Holds up the audio thread for this many milliseconds, so that audio is lost once. Set up by `addBlocker`. */
     block(ms: number): Promise<void>;
   }
 }
@@ -166,13 +166,22 @@ async function addBlocker(page: Page): Promise<void> {
     await window.live.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
     const node = new AudioWorkletNode(window.live, 'blocker');
     node.connect(window.live.destination);
-    const stats = (window.live as unknown as { playbackStats: { totalDuration: number } }).playbackStats;
-    window.block = async (ms) => {
-      // Chrome brings its statistics up to date about once a second. Starting just after that keeps
-      // one block from being split over two updates.
+    const stats = (window.live as unknown as { playbackStats: { totalDuration: number; underrunEvents: number } })
+      .playbackStats;
+    // Chrome brings its statistics up to date about once a second.
+    const nextUpdate = async () => {
       const before = stats.totalDuration;
       while (stats.totalDuration === before) await new Promise((resolve) => setTimeout(resolve, 10));
-      node.port.postMessage(ms);
+    };
+    window.block = async (ms) => {
+      // Starting just after an update keeps one block from being split over two.
+      await nextUpdate();
+      const before = stats.underrunEvents;
+      // The output holds up to 40 ms in reserve, which now and then hides a block of that length.
+      while (stats.underrunEvents === before) {
+        node.port.postMessage(ms);
+        await nextUpdate();
+      }
     };
   });
 }
