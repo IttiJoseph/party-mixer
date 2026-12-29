@@ -173,3 +173,43 @@ test('does not look for a join when the song ends first', async ({ page }) => {
   expect(result.joinOffset).toBe(0);
   expect(result.length).toBe(result.wanted);
 });
+
+// The stretcher takes a moment to reach full level, and the first beat of song B sits right at time 0.
+for (const { where, startBar, startB } of [
+  { where: 'the very beginning of the song', startBar: 1, startB: 0 },
+  { where: 'well into the song', startBar: 11, startB: 19.2 },
+]) {
+  test(`keeps the first beat at full level, starting at ${where}`, async ({ page }) => {
+    const result = await page.evaluate(async (startBar) => {
+      const { clicks, clickTimes, planMix, prepareIncoming, timeAt } = window.h;
+      const song = clicks(125, 60, 0, 44100, 2);
+      const plan = planMix(
+        { grid: { bpm: 120, firstBar: 0 }, duration: 200 },
+        { grid: { bpm: 125, firstBar: 0 }, duration: song.duration },
+        { leaveBar: 1, startBar, bars: 2 },
+      );
+      const { audio } = await prepareIncoming(song, plan);
+
+      const data = audio.getChannelData(0);
+      const peak = (time: number) => {
+        const from = Math.max(0, Math.round((time - 0.02) * audio.sampleRate));
+        const to = Math.round((time + 0.04) * audio.sampleRate);
+        return data.subarray(from, to).reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+      };
+      const next = timeAt(plan.curve, 60 / 125);
+      return {
+        startB: plan.startB,
+        level: peak(0) / peak(next),
+        error: Math.abs(clickTimes(audio, [0])[0]),
+        length: audio.length,
+        wanted: Math.round(plan.renderSeconds * 44100),
+      };
+    }, startBar);
+
+    console.log(`first beat from ${startB} s: level ${result.level.toFixed(3)}, error ${(result.error * 1000).toFixed(2)} ms`);
+    expect(result.startB).toBeCloseTo(startB, 9);
+    expect(result.level).toBeGreaterThanOrEqual(0.8);
+    expect(result.error).toBeLessThanOrEqual(0.02);
+    expect(result.length).toBe(result.wanted);
+  });
+}
