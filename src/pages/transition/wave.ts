@@ -1,7 +1,7 @@
 /** Draws the two songs against each other, on one timeline that starts at the mix. */
-import { READINGS } from './analysis/shape';
-import { positionAt, timeAt, type Curve } from './audio/curve';
-import { barLength, barTime, type Grid } from './audio/tempo';
+import { READINGS } from '../../analysis/shape';
+import { positionAt, timeAt, type Curve } from '../../audio/curve';
+import { barLength, barTime, type Grid } from '../../audio/tempo';
 
 /** How much of the timeline a drawing covers. */
 export interface View {

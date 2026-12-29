@@ -1,12 +1,12 @@
 /** The 30-minute test page: repeats a blend between two songs and counts interruptions. */
-import './long-test.css';
-import { planMix, type MixPlan } from './audio/plan';
-import { scheduleMix, type Track } from './audio/play';
-import { prepareIncoming } from './audio/prepare';
-import { Repeat, type Direction } from './audio/repeat';
-import { StallCounter, UnderrunCounter, type PlaybackStats } from './audio/stalls';
-import { barTime, nearestBar } from './audio/tempo';
-import { UNSURE, defaultLeaveBar, firstBarInside, readSong, type Song } from './song';
+import './main.css';
+import { planMix, type MixPlan } from '../../audio/plan';
+import { scheduleMix, type Track } from '../../audio/play';
+import { prepareIncoming } from '../../audio/prepare';
+import { Repeat, type Direction } from '../../audio/repeat';
+import { StallCounter, UnderrunCounter, type PlaybackStats } from '../../audio/stalls';
+import { barTime, nearestBar } from '../../audio/tempo';
+import { UNSURE, defaultLeaveBar, firstBarInside, readSong, type Song } from '../../song';
 
 /** Play starts this long before the leave point. */
 const LEAD_IN = 10;

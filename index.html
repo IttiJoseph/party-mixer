@@ -53,32 +53,9 @@
           </div>
           <p class="hint soft small">Drag either song sideways to change where they meet. Yellow is where both play.</p>
         </section>
-        <section class="meet" aria-label="Line up the beats">
-          <div class="intro">
-            <h2>Line up the beats</h2>
-            <p class="soft small">A close-up of where the second song comes in. If a song's drum hits miss the lines, drag that song until they land on them.</p>
-          </div>
-          <div class="nudge" role="group" aria-label="Shift the first song">
-            <b class="first">First song</b>
-            <button type="button" data-song="0" data-quarter="-1">◀ ¼ beat</button>
-            <button type="button" data-song="0" data-nudge="-0.01">◀ Earlier</button>
-            <button type="button" data-song="0" data-nudge="0.01">Later ▶</button>
-            <button type="button" data-song="0" data-quarter="1">¼ beat ▶</button>
-            <span class="shifted soft"></span>
-          </div>
-          <canvas id="close-first" data-song="0"></canvas>
-          <canvas id="close-second" data-song="1"></canvas>
-          <div class="nudge" role="group" aria-label="Shift the second song">
-            <b class="second">Second song</b>
-            <button type="button" data-song="1" data-quarter="-1">◀ ¼ beat</button>
-            <button type="button" data-song="1" data-nudge="-0.01">◀ Earlier</button>
-            <button type="button" data-song="1" data-nudge="0.01">Later ▶</button>
-            <button type="button" data-song="1" data-quarter="1">¼ beat ▶</button>
-            <span class="shifted soft"></span>
-          </div>
-        </section>
         <section class="listen">
-          <button type="button" id="listen" class="main">▶ Listen</button>
+          <button type="button" id="listen" class="main listen-button">▶ Listen</button>
+          <button type="button" id="open-beats">Line up the beats</button>
           <p id="state" aria-live="polite"></p>
         </section>
         <section class="styles" aria-label="Transition style">
@@ -113,7 +90,36 @@
         </details>
       </div>
       <p class="small"><a href="./long-test.html">30-minute test</a> · <a href="./licences.txt" target="_blank">Licences</a></p>
+      <dialog id="beats" aria-labelledby="beats-title" closedby="any">
+        <div class="intro">
+          <h2 id="beats-title">Line up the beats</h2>
+          <p class="soft small">A close-up of where the second song comes in. If a song's drum hits miss the lines, drag that song until they land on them.</p>
+        </div>
+        <div class="nudge" role="group" aria-label="Shift the first song">
+          <b class="first">First song</b>
+          <button type="button" data-song="0" data-quarter="-1">◀ ¼ beat</button>
+          <button type="button" data-song="0" data-nudge="-0.01">◀ Earlier</button>
+          <button type="button" data-song="0" data-nudge="0.01">Later ▶</button>
+          <button type="button" data-song="0" data-quarter="1">¼ beat ▶</button>
+          <span class="shifted soft"></span>
+        </div>
+        <canvas id="close-first" data-song="0"></canvas>
+        <canvas id="close-second" data-song="1"></canvas>
+        <div class="nudge" role="group" aria-label="Shift the second song">
+          <b class="second">Second song</b>
+          <button type="button" data-song="1" data-quarter="-1">◀ ¼ beat</button>
+          <button type="button" data-song="1" data-nudge="-0.01">◀ Earlier</button>
+          <button type="button" data-song="1" data-nudge="0.01">Later ▶</button>
+          <button type="button" data-song="1" data-quarter="1">¼ beat ▶</button>
+          <span class="shifted soft"></span>
+        </div>
+        <div class="actions">
+          <button type="button" class="main listen-button">▶ Listen</button>
+          <button type="button" id="unshift">Undo shifts</button>
+          <button type="button" id="close-beats">Done</button>
+        </div>
+      </dialog>
     </main>
-    <script type="module" src="./src/main.ts"></script>
+    <script type="module" src="./src/pages/transition/main.ts"></script>
   </body>
 </html>

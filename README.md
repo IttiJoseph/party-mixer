@@ -6,7 +6,7 @@ guests. It runs in desktop Chrome, and your songs stay on your computer.
 
 **Status:** early development. The first version, now built, is a test page: choose
 two songs, pick where and how one leads into the other, and listen.
-See the [roadmap](docs/ROADMAP.md) for what's next and how to help.
+See the [roadmap](docs/roadmap.md) for what's next and how to help.
 
 ## Running it
 
@@ -19,13 +19,25 @@ npm run dev
 
 Then open the address it prints in Chrome.
 
-Your own songs can sit in the project folder. Audio files there are never committed.
+To have songs at hand, put them in `songs/`. They are never uploaded.
 
 Other commands:
 
 - `npm test` runs the unit tests.
 - `npm run test:browser` runs the audio tests in your installed Chrome.
 - `npm run build` checks the types and builds the site into `dist/`.
+
+## Where things are
+
+| Folder | What's in it |
+|---|---|
+| `src/audio/` | Matching tempos, preparing songs and playing transitions |
+| `src/analysis/` | Finding a song's tempo, beats and loudness |
+| `src/pages/` | The two pages: `transition/` (the main one) and `long-test/` (30-minute test) |
+| `src/vendor/` | The library that changes tempo without changing pitch |
+| `tests/` | `unit/` for calculations, `browser/` for sound and pages in Chrome |
+| `docs/` | [Roadmap](docs/roadmap.md), [design](docs/design.md), [listening results](docs/sound-test-results.md) and mockups |
+| `songs/` | Your own songs, which stay on your computer |
 
 ## Credits
 

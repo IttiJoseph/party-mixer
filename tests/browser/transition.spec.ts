@@ -127,6 +127,7 @@ test('either song can be shifted, by buttons or by dragging', async ({ page }) =
   await load(page, clicks(120, 40), clicks(120, 60));
   const first = nudges(page, 'first');
   const second = nudges(page, 'second');
+  await button(page, 'Line up the beats').click();
   await expect(first).toContainText('Not shifted');
   await first.getByRole('button', { name: '◀ ¼ beat' }).click();
   await expect(first).toContainText('Shifted 0.13 s earlier');
@@ -135,7 +136,6 @@ test('either song can be shifted, by buttons or by dragging', async ({ page }) =
   await expect(second).toContainText('Not shifted');
 
   // The close-up is 2 bars wide, which is 4 s.
-  await page.locator('#close-second').scrollIntoViewIfNeeded();
   const box = (await page.locator('#close-second').boundingBox())!;
   await page.mouse.move(box.x + 300, box.y + 40);
   await page.mouse.down();
@@ -143,12 +143,19 @@ test('either song can be shifted, by buttons or by dragging', async ({ page }) =
   await page.mouse.up();
   await expect(second).toContainText('Shifted 0.20 s later');
 
+  await button(page, 'Undo shifts').click();
+  for (const group of [first, second]) await expect(group).toContainText('Not shifted');
+  await first.getByRole('button', { name: 'Later ▶' }).click();
+  await button(page, 'Done').click();
+  await expect(first).toBeHidden();
+
   await page.getByText('Speed looks wrong?').click();
   await page.locator('[data-song="1"][data-factor="0.5"]').click();
   await expect(slot(page, 'Second')).toContainText('60 BPM');
   await button(page, 'Reset').click();
   await expect(slot(page, 'Second')).toContainText('120 BPM');
-  for (const group of [first, second]) await expect(group).toContainText('Not shifted');
+  await button(page, 'Line up the beats').click();
+  await expect(first).toContainText('Not shifted');
 });
 
 test('a shift while listening is heard straight away, from just before the mix', async ({ page }) => {
@@ -156,9 +163,10 @@ test('a shift while listening is heard straight away, from just before the mix',
   await button(page, '▶ Listen').click();
   await expect(state(page)).toHaveText('First song');
   const before = await startOfFirst(page);
+  await button(page, 'Line up the beats').click();
   await nudges(page, 'first').getByRole('button', { name: '◀ ¼ beat' }).click();
   await expect.poll(async () => (await played(page)).length).toBe(6);
-  await expect(button(page, '■ Stop')).toBeVisible();
+  await expect(page.locator('#beats .listen-button')).toHaveText('■ Stop');
   // 3 s of lead-in instead of 10, and an eighth of a second further into the song.
   expect((await startOfFirst(page)) - before).toBeCloseTo(7.125, 3);
   expect((await played(page)).slice(0, 3).every((entry) => entry.stopped)).toBe(true);

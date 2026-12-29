@@ -75,7 +75,7 @@ counts interruptions. Settings aren't shared between the two.
 
 - **Use ordinary songs**, not clips cut from DJ sets. This page assumes that each
   file keeps one speed from start to end.
-- **If the beats sound off**, use **Line up the beats** on the main page. Drag a
+- **If the beats sound off**, press **Line up the beats** on the main page. Drag a
   song in the close-up, or use its buttons, until its drum hits land on the lines.
   Do it while listening, and the mix starts again straight away. The app can pick
   the wrong drum hits, so needing this is expected. It is not a failure.

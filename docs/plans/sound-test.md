@@ -1,5 +1,7 @@
 # Sound Test Implementation Plan (Stage 1 of 6)
 
+> **Finished.** Kept as a record of how the first part was built. Some files have moved since.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A bare web page that takes two songs, matches their tempo, plays one smooth blend and glides the second song back to its natural speed, so we can judge the sound on the PC and the friend's Mac.
@@ -8,7 +10,7 @@
 
 **Tech Stack:** TypeScript, Vite, Web Audio, signalsmith-stretch 1.3.2 (MIT, vendored with a small patch), Vitest, Playwright using installed Chrome.
 
-**Spec:** `docs/superpowers/specs/2026-12-29-party-mixer-design.md`
+**Spec:** `docs/design.md`
 
 ## Why this is only stage 1
 

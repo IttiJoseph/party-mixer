@@ -1,15 +1,15 @@
 /** The transition test page: two songs, where and how they meet, and a button to hear it. */
 import './main.css';
-import { firstStrongBar, loudness } from './analysis/shape';
-import type { Curve } from './audio/curve';
-import { GLIDE_SECONDS, planMix, type MixPlan } from './audio/plan';
-import { scheduleMix, type Style } from './audio/play';
-import { prepareIncoming, type Prepared } from './audio/prepare';
-import { barLength, barTime, matchTempo, nearestBar, type Grid } from './audio/tempo';
-import { UNSURE, defaultLeaveBar, firstBarInside, mixDown, readSong, type Song } from './song';
+import { firstStrongBar, loudness } from '../../analysis/shape';
+import type { Curve } from '../../audio/curve';
+import { GLIDE_SECONDS, planMix, type MixPlan } from '../../audio/plan';
+import { scheduleMix, type Style } from '../../audio/play';
+import { prepareIncoming, type Prepared } from '../../audio/prepare';
+import { barLength, barTime, matchTempo, nearestBar, type Grid } from '../../audio/tempo';
+import { UNSURE, defaultLeaveBar, firstBarInside, mixDown, readSong, type Song } from '../../song';
 import { CLOSE, WHOLE, drawLane, secondsPerPixel, type Lane } from './wave';
 
-/** Loaded at the start if they are in the project folder. They are never published. */
+/** Loaded at the start if they are in the project's `songs` folder. They are never published. */
 const DEFAULT_SONGS = import.meta.env.DEV
   ? ['06. Nadia.mp3', '01 Ram Sampath - Jiya Lage Na (Hellkitty Jungle Edit).m4a']
   : [];
@@ -88,7 +88,8 @@ const slots = ['.slot.first', '.slot.second'].map((selector) => {
 });
 const canvases = [find<HTMLCanvasElement>('#wave-first'), find<HTMLCanvasElement>('#wave-second')];
 const closeUps = [find<HTMLCanvasElement>('#close-first'), find<HTMLCanvasElement>('#close-second')];
-const listenButton = find<HTMLButtonElement>('#listen');
+const listenButtons = document.querySelectorAll<HTMLButtonElement>('.listen-button');
+const beats = find<HTMLDialogElement>('#beats');
 const swapButton = find<HTMLButtonElement>('#swap');
 const state = find('#state');
 const colours = ['--first', '--second'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name));
@@ -326,8 +327,10 @@ function show(): void {
     button.disabled = bpm < MIN_BPM || bpm > MAX_BPM;
   }
 
-  listenButton.disabled = typeof mix === 'string';
-  listenButton.textContent = playing || gettingReady ? '■ Stop' : '▶ Listen';
+  for (const button of listenButtons) {
+    button.disabled = typeof mix === 'string';
+    setText(button, playing || gettingReady ? '■ Stop' : '▶ Listen');
+  }
   if (playing) showMoment();
   else setText(state, gettingReady ? 'Getting ready…' : typeof mix === 'string' ? mix : describe(mix, a, b));
   draw();
@@ -485,10 +488,24 @@ swapButton.addEventListener('click', () => {
   choose();
   changed();
 });
-listenButton.addEventListener('click', () => {
-  if (!playing && !gettingReady) return void listen();
-  stop();
-  show();
+for (const button of listenButtons) {
+  button.addEventListener('click', () => {
+    // In the pop-up, only the moment the songs meet is of interest.
+    if (!playing && !gettingReady) return void listen(beats.open ? AGAIN : LEAD_IN);
+    stop();
+    show();
+  });
+}
+find('#open-beats').addEventListener('click', () => {
+  beats.showModal();
+  // There is nothing to draw on until it is open.
+  draw();
+});
+find('#close-beats').addEventListener('click', () => beats.close());
+find('#unshift').addEventListener('click', () => {
+  whileListening(() => {
+    for (const slot of [0, 1] as const) shift(slot, 0, songs[slot]!.found.firstBar);
+  });
 });
 
 canvases.forEach((canvas) => {
@@ -535,7 +552,7 @@ closeUps.forEach((canvas, i) => {
 window.addEventListener('resize', draw);
 
 async function loadDefault(slot: number, file: string): Promise<void> {
-  const response = await fetch(`./${encodeURIComponent(file)}`).catch(() => undefined);
+  const response = await fetch(`./songs/${encodeURIComponent(file)}`).catch(() => undefined);
   // The development server answers with a page when there is no such file.
   if (!response?.ok || response.headers.get('content-type')?.includes('html')) return;
   // By now a file may have been chosen by hand.

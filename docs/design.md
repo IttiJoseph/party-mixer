@@ -74,7 +74,7 @@ Most of approach 1 could be reused in approach 2 later.
 - Songs can be added, removed and reordered, by dragging or with buttons.
 - Song name, time left and next song must be readable from a few steps away in a dim room.
 - Tempo and key notes are hints. They never block anything.
-- The clickable mockup in `docs/mockup/queue-layouts.html` is the visual reference (Setlist tab). Where they differ, this document wins; for example, the mockup shows lengths in seconds.
+- The clickable mockup in `docs/mockups/queue-layouts.html` is the visual reference (Setlist tab). Where they differ, this document wins; for example, the mockup shows lengths in seconds.
 
 ### Transition editor: a zoomed-in timeline
 
@@ -247,7 +247,7 @@ They're a good test: they need almost no stretching, but only if half and double
 
 ## Building order
 
-The [roadmap](../../ROADMAP.md) now organises the work into ordinary development stages. The six steps below are the original order, and older documents use their numbers. The conditions in step 1 still apply.
+The [roadmap](roadmap.md) now organises the work into ordinary development stages. The six steps below are the original order, and older documents use their numbers. The conditions in step 1 still apply.
 
 1. **Sound test.** Two songs, tempo matching, one Smooth blend and the glide, with almost no interface. Run on the PC and on the friend's Mac. Continue only if:
    - 30 minutes of playback has no audible dropouts;

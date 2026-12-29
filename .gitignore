@@ -14,3 +14,7 @@ playwright-report/
 *.mp4
 *.aif
 *.aiff
+
+# Songs stay on this computer.
+songs/*
+!songs/README.md

@@ -8,14 +8,14 @@ You're hosting a party. You walk up to the laptop, line up a few songs, choose
 how each one leads into the next, and go back to your guests. The app matches the
 tempos and plays the transitions. You don't need to know how to DJ.
 
-- [Full design](superpowers/specs/2026-12-29-party-mixer-design.md): what the
+- [Full design](design.md): what the
   app does and why.
-- [Clickable mockup](mockup/queue-layouts.html): download it and open it in a
+- [Clickable mockup](mockups/queue-layouts.html): download it and open it in a
   browser. We chose the **Setlist** tab as the main screen, with a zoomed-in
   timeline for editing a transition.
-- [MVP mockup](mockup/mvp.html): the design of the first version, one screen for
+- [MVP mockup](mockups/mvp.html): the design of the first version, one screen for
   testing the transition between two songs. **It's built:** run the project to use it.
-- [Party screens mockup](mockup/party-screens.html): how the setlist, music folder
+- [Party screens mockup](mockups/party-screens.html): how the setlist, music folder
   and party mode could look later.
 
 ## Where we are
