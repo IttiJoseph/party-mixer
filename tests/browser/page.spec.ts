@@ -197,7 +197,7 @@ test('changing a setting stops playback', async ({ page }) => {
   await expect(play(page)).toBeEnabled();
 });
 
-test('moves the bar lines by half a beat, and halves and doubles the tempo', async ({ page }) => {
+test('moves the bar lines by half a beat', async ({ page }) => {
   await load(page, clicks(120, 40), clicks(120, 60));
   const first = group(page, 'First');
   await first.getByLabel('Leave at bar').fill('9');
@@ -219,13 +219,37 @@ test('moves the bar lines by half a beat, and halves and doubles the tempo', asy
   await group(page, 'Second').getByRole('button', { name: '◀ ½ beat' }).click();
   await expect(page.getByText('Choose a later bar')).toBeVisible();
   await expect(play(page)).toBeDisabled();
+});
 
-  await first.getByRole('button', { name: '½', exact: true }).click();
+test('halves and doubles the tempo without moving the chosen moment', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(120, 60));
+  const first = group(page, 'First');
+  const second = group(page, 'Second');
+  const leave = first.getByLabel('Leave at bar');
+  const start = second.getByLabel('Start at bar');
+  const press = (song: typeof first, name: '½' | '×2') => song.getByRole('button', { name, exact: true }).click();
+
+  // Bar 9 starts 16.1 s in. At half the tempo that is bar 5, and at double it is bar 17.
+  await leave.fill('9');
+  await press(first, '½');
   await expect(first).toContainText('60.00 BPM');
-  await expect(first.getByLabel('Leave at bar')).toHaveValue('9');
-  await first.getByRole('button', { name: '×2' }).click();
-  await first.getByRole('button', { name: '×2' }).click();
+  await expect(leave).toHaveValue('5');
+  await press(first, '×2');
+  await expect(leave).toHaveValue('9');
+  await press(first, '×2');
   await expect(first).toContainText('240.00 BPM');
+  await expect(leave).toHaveValue('17');
+  await expect(start).toHaveValue('1');
+
+  // Bar 4 starts 6.1 s in, nearest to bar 3 (8.1 s) of the slower grid.
+  await start.fill('4');
+  await press(second, '½');
+  await expect(start).toHaveValue('3');
+
+  // Never below bar 1.
+  await start.fill('-3');
+  await press(second, '×2');
+  await expect(start).toHaveValue('1');
 });
 
 test('says when it can’t find a beat', async ({ page }) => {
@@ -233,6 +257,18 @@ test('says when it can’t find a beat', async ({ page }) => {
   await expect(page.getByText('Couldn\'t find a beat in two.wav')).toBeVisible();
   await expect(play(page)).toBeDisabled();
   await expect(repeat(page)).toBeDisabled();
+});
+
+test('warns about steady noise, but not about clear drums', async ({ page }) => {
+  let seed = 7;
+  const hiss = new Float32Array(40 * RATE).map(() => {
+    seed = (seed * 48271) % 2147483647;
+    return 0.3 * ((seed / 2147483647) * 2 - 1);
+  });
+  await load(page, hiss, clicks(120, 40));
+  await expect(group(page, 'Second')).toContainText('120.00 BPM');
+  await expect(page.getByText('Not sure about the beat in one.wav. Listen closely.')).toBeVisible();
+  await expect(page.getByText('Not sure about the beat in two.wav. Listen closely.')).toHaveCount(0);
 });
 
 test('warns when unsure about the beat, and still plays', async ({ page }) => {

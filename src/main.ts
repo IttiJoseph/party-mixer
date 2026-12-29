@@ -7,14 +7,14 @@ import { scheduleMix, type Track } from './audio/play';
 import { prepareIncoming } from './audio/prepare';
 import { Repeat, type Direction } from './audio/repeat';
 import { StallCounter } from './audio/stalls';
-import { nearestBar, type Grid } from './audio/tempo';
+import { barTime, nearestBar, type Grid } from './audio/tempo';
 
 /** Play starts this long before the leave point. */
 const LEAD_IN = 10;
 /** Time to get a mix scheduled before it has to sound. */
 const START_DELAY = 0.1;
 const TICK_MS = 250;
-const UNSURE = 0.3;
+const UNSURE = 0.6;
 const DEFAULT_BARS = 8;
 
 interface Song extends Track {
@@ -123,6 +123,14 @@ function mixDown(buffer: AudioBuffer): Float32Array {
 /** The bar nearest three quarters of the way through. */
 function defaultLeaveBar({ grid, duration }: Song): number {
   return Math.max(1, nearestBar(grid, 0.75 * duration));
+}
+
+/** Multiplies a song's tempo, renumbering the chosen bar so that it stays at the same moment. */
+function changeTempo({ grid }: Song, bar: HTMLInputElement, factor: number): void {
+  const time = barTime(grid, bar.valueAsNumber);
+  grid.bpm *= factor;
+  // An empty box has no moment to keep.
+  if (!Number.isNaN(time)) bar.value = String(Math.max(1, nearestBar(grid, time)));
 }
 
 function showSong(slot: number): void {
@@ -309,7 +317,7 @@ panels.forEach((panel, slot) => {
     button.addEventListener('click', () => {
       const song = songs[slot]!;
       const { tempo, shift } = button.dataset;
-      if (tempo) song.grid.bpm *= Number(tempo);
+      if (tempo) changeTempo(song, panel.bar, Number(tempo));
       // Half a beat, in the direction given.
       else song.grid.firstBar += (Number(shift) * 30) / song.grid.bpm;
       showSong(slot);
