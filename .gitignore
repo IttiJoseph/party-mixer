@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.superpowers/
+*.mp3
+*.m4a
+*.aac
+*.wav
+*.flac
