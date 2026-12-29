@@ -27,9 +27,10 @@ second song only has to change speed by 0.1%.
 ### Playing the blend
 
 - Both directions worked: Nadia into Jiya Lage Na, and the reverse.
-- Getting the second song ready took 1.2 to 1.6 seconds.
+- Getting the second song ready took 0.8 to 1.2 seconds.
 - Each direction started blending, with 0 interruptions over about 14 seconds of
-  playback. The sound was muted.
+  playback. The sound was muted. This was measured again after the interruption
+  counter was improved to notice very short dropouts.
 - None of the correction buttons were used.
 
 ### Do the drum hits line up?
@@ -56,10 +57,30 @@ second.
 ### Not done yet
 
 - Anyone listening.
+- Playing real songs through the return to natural speed, or through the moment
+  after it when the app hands over to the original recording. Only generated
+  sounds have been through those.
 - A pair of songs whose speeds differ by 4 to 6%. The two songs above barely
   need any change, so they say little about sound quality after a speed change.
 - Trying it on the friend's Mac.
 - The 30-minute run.
+
+## Before you listen
+
+- **Use ordinary songs**, not clips cut from DJ sets. This page assumes that each
+  file keeps one speed from start to end.
+- **If the beats sound off**, press **½ beat ▶** on the second song and play the
+  blend again. Do this up to a few times. The app can't tell which beat starts a
+  bar, so a miscount like this is expected and can be fixed. It is not a failure.
+- **Write down the settings that worked.** They aren't saved, so you will have to
+  enter the same ones on the Mac.
+- **Repeat fades to silence and back** about once a minute, between one excerpt
+  and the next. That is intended, not a dropout.
+- **Interruptions** counts the times the sound broke up, and shows how much was
+  lost in thousandths of a second (ms). It can be a second or so behind what you
+  hear.
+- If the page says **Only playing** one song into the other, Repeat is testing
+  just that direction.
 
 ## Listening test on the PC (to fill in)
 
@@ -69,6 +90,8 @@ Try the two songs above, and also a pair whose speeds differ by 4 to 6%.
 |---|---|---|
 | Computer model | | |
 | Songs and bars used (first song leaves at, second starts at) | | |
+| Length used | | |
+| Correction buttons pressed (which song, which button, how many times) | | |
 | Do the beats sound together? | | |
 | Can you notice the return to natural speed? | | |
 | How is the sound quality? | | |
@@ -77,19 +100,24 @@ Try the two songs above, and also a pair whose speeds differ by 4 to 6%.
 ## Test on the friend's Mac (to fill in)
 
 The songs are not part of the app, so they need to be on the Mac. Open the app
-in Chrome, choose the songs, listen to one blend, then press **Repeat for 30
-minutes**.
+in Chrome, choose the songs, and enter the same bars, length and corrections as on
+the PC. Listen to one blend, then press **Repeat for 30 minutes**.
+
+While it plays, Repeat also gets a song ready in the background once per excerpt,
+as the finished app will have to. So the 30 minutes test both jobs at once.
 
 | Question | Answer |
 |---|---|
 | Computer model | |
 | Songs and bars used (first song leaves at, second starts at) | |
+| Length used | |
+| Correction buttons pressed (which song, which button, how many times) | |
 | Do the beats sound together? | |
 | Can you notice the return to natural speed? | |
 | How is the sound quality? | |
 | How long did getting ready take? | |
-| Interruptions after 30 minutes | |
-| Any dropouts you could hear? | |
+| Interruptions after 30 minutes, and time lost | |
+| Any dropouts you could hear, apart from the fades? | |
 
 ## Decision
 
