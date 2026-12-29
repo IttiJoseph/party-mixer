@@ -26,22 +26,34 @@ interface Song {
   duration: number;
 }
 
-/** Plans a blend from song `a` into song `b`, shortened if `a` is nearly over. */
+/** Where a bar starts, refusing one from before the song does. */
+function pointInSong(grid: Grid, bar: number): number {
+  const time = barTime(grid, bar);
+  // Shifting a bar line back and forth can leave a rounding error just below 0.
+  if (time < -1e-9) throw new Error('Choose a later bar');
+  return Math.max(time, 0);
+}
+
+/**
+ * Plans a blend from song `a` into song `b`, shortened if `a` is nearly over.
+ * Throws, with a message fit to show on screen, if there is no blend to make.
+ */
 export function planMix(a: Song, b: Song, choice: { leaveBar: number; startBar: number; bars: number }): MixPlan {
   const { rate, matched } = matchTempo(a.grid.bpm, b.grid.bpm);
   if (!matched) throw new Error('These songs are too far apart in tempo to match');
 
-  const leaveA = barTime(a.grid, choice.leaveBar);
+  const leaveA = pointInSong(a.grid, choice.leaveBar);
   // The tolerance keeps a bar ending exactly at the song's end from being lost to rounding error.
   const barsLeft = Math.floor((a.duration - leaveA) / barLength(a.grid) + 1e-9);
   const bars = Math.min(choice.bars, barsLeft);
   if (bars < 1) throw new Error('The first song is too close to its end');
 
   const overlap = bars * barLength(a.grid);
-  const startB = barTime(b.grid, choice.startBar);
+  const startB = pointInSong(b.grid, choice.startBar);
   const curve = { rate, hold: overlap, glide: GLIDE_SECONDS };
   const fullRender = curve.hold + curve.glide + TAIL_SECONDS;
   const songEnd = timeAt(curve, b.duration - startB);
+  if (songEnd < overlap - 1e-9) throw new Error('The second song is too close to its end');
 
   return {
     bars,

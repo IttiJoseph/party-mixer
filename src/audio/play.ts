@@ -3,7 +3,7 @@ import type { MixPlan } from './plan';
 import type { Prepared } from './prepare';
 
 /** The original song takes over from the prepared audio this long after the glide ends. */
-const JOIN_AFTER_GLIDE = 0.5;
+export const JOIN_AFTER_GLIDE = 0.5;
 const JOIN_FADE = 0.06;
 const FADE_POINTS = 129;
 
@@ -32,7 +32,8 @@ function fadeCurve(side: 0 | 1, gain: number): number[] {
  * Schedules the whole mix on the audio clock. Song A starts at `when`, `leadIn`
  * seconds before its leave point. If it has less than that before the leave
  * point, it starts at its beginning, correspondingly later. The blend starts at
- * `mixAt`, and `endsAt` is when song B runs out.
+ * `mixAt`, and `endsAt` is when song B runs out. `stop` silences the mix now, or
+ * at the time given.
  */
 export function scheduleMix(
   ctx: BaseAudioContext,
@@ -42,7 +43,7 @@ export function scheduleMix(
   plan: MixPlan,
   prepared: Prepared,
   { when, leadIn }: { when: number; leadIn: number },
-): { mixAt: number; endsAt: number; stop(): void } {
+): { mixAt: number; endsAt: number; stop(at?: number): void } {
   const { curve, overlap, leaveA, startB } = plan;
   const mixAt = when + leadIn;
   const sources: AudioBufferSourceNode[] = [];
@@ -52,6 +53,11 @@ export function scheduleMix(
     const volume = new GainNode(ctx, { gain });
     source.connect(volume).connect(out);
     source.start(at, offset);
+    // Lets go of the audio once it has played, so that a long session doesn't pile it up.
+    source.onended = () => {
+      source.disconnect();
+      volume.disconnect();
+    };
     sources.push(source);
     return { source, volume: volume.gain };
   }
@@ -84,8 +90,8 @@ export function scheduleMix(
   return {
     mixAt,
     endsAt,
-    stop() {
-      for (const source of sources) source.stop();
+    stop(at) {
+      for (const source of sources) source.stop(at);
     },
   };
 }

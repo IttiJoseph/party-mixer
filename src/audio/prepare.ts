@@ -1,6 +1,7 @@
 import SignalsmithStretch from '../vendor/signalsmith-stretch.mjs';
 import { positionAt, segments } from './curve';
 import type { MixPlan } from './plan';
+import { JOIN_AFTER_GLIDE } from './play';
 
 /** Seconds of song copied either side of what is played, for the stretcher to read around it. */
 const MARGIN = 0.5;
@@ -10,8 +11,6 @@ const MARGIN = 0.5;
  * beat. This is four times that.
  */
 const LEAD_IN = 0.2;
-/** The join with the original is measured this long after the glide ends. */
-const JOIN_AFTER_GLIDE = 0.5;
 const JOIN_WINDOW = 0.4;
 const JOIN_SEARCH = 0.015;
 

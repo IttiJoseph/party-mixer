@@ -9,7 +9,7 @@ export default defineConfig({
     baseURL: URL,
     // Installed Chrome: the bundled Chromium can't decode AAC.
     channel: 'chrome',
-    launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
+    launchOptions: { args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] },
   },
   webServer: { command: 'npx vite --port 5199 --strictPort', url: URL },
 });

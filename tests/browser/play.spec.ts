@@ -37,7 +37,6 @@ for (const bpm of [125, 113]) {
       };
     }, bpm);
 
-    console.log(`song B at ${bpm} BPM: beats at most ${(result.apart * 1000).toFixed(2)} ms apart`);
     expect(result.rate).toBeCloseTo(120 / bpm, 9);
     expect(result.mixAt).toBe(4.5);
     expect(result.offA).toBeLessThanOrEqual(0.02);
@@ -72,7 +71,6 @@ test('no silence or jump at the join', async ({ page }) => {
     return { average, lowest: Math.min(...changes), highest: Math.max(...changes) };
   });
 
-  console.log(`level at the join: ${result.lowest.toFixed(3)} to +${result.highest.toFixed(3)} dB of average`);
   expect(result.average).toBeGreaterThan(0.2);
   expect(result.lowest).toBeGreaterThanOrEqual(-1.5);
   expect(result.highest).toBeLessThanOrEqual(1.5);
@@ -103,7 +101,6 @@ test('beats stay on time after rejoining the original', async ({ page }) => {
     return { beats: expected.length, error: Math.max(...measured.map((time, i) => Math.abs(time - expected[i]))) };
   });
 
-  console.log(`after the join: ${worst.beats} beats, worst error ${(worst.error * 1000).toFixed(2)} ms`);
   expect(worst.beats).toBeGreaterThan(8);
   expect(worst.error).toBeLessThanOrEqual(0.02);
 });
