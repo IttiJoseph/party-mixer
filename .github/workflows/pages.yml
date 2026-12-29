@@ -3,6 +3,8 @@ name: Publish to GitHub Pages
 on:
   push:
     branches: [main]
+  # Lets it be run by hand from the Actions tab.
+  workflow_dispatch:
 
 permissions: {}
 
