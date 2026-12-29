@@ -1,0 +1,55 @@
+import { timeAt, type Curve } from './curve';
+import { barLength, barTime, matchTempo, type Grid } from './tempo';
+
+const GLIDE_SECONDS = 30;
+/** Prepared audio runs this far past the glide, to leave room to rejoin the original. */
+const TAIL_SECONDS = 1;
+
+/** Everything needed to prepare and play one blend. Times are in seconds. */
+export interface MixPlan {
+  bars: number;
+  /** How long both songs play together. */
+  overlap: number;
+  /** Where in song A the blend starts. */
+  leaveA: number;
+  /** Where in song B the blend starts. */
+  startB: number;
+  curve: Curve;
+  /** How much of song B to prepare at the changing speed. */
+  renderSeconds: number;
+  /** False if song B ends inside the prepared audio. */
+  joinsOriginal: boolean;
+}
+
+interface Song {
+  grid: Grid;
+  duration: number;
+}
+
+/** Plans a blend from song `a` into song `b`, shortened if `a` is nearly over. */
+export function planMix(a: Song, b: Song, choice: { leaveBar: number; startBar: number; bars: number }): MixPlan {
+  const { rate, matched } = matchTempo(a.grid.bpm, b.grid.bpm);
+  if (!matched) throw new Error('These songs are too far apart in tempo to match');
+
+  const leaveA = barTime(a.grid, choice.leaveBar);
+  // The tolerance keeps a bar ending exactly at the song's end from being lost to rounding error.
+  const barsLeft = Math.floor((a.duration - leaveA) / barLength(a.grid) + 1e-9);
+  const bars = Math.min(choice.bars, barsLeft);
+  if (bars < 1) throw new Error('The first song is too close to its end');
+
+  const overlap = bars * barLength(a.grid);
+  const startB = barTime(b.grid, choice.startBar);
+  const curve = { rate, hold: overlap, glide: GLIDE_SECONDS };
+  const fullRender = curve.hold + curve.glide + TAIL_SECONDS;
+  const songEnd = timeAt(curve, b.duration - startB);
+
+  return {
+    bars,
+    overlap,
+    leaveA,
+    startB,
+    curve,
+    renderSeconds: Math.min(fullRender, songEnd),
+    joinsOriginal: songEnd >= fullRender,
+  };
+}
