@@ -14,112 +14,67 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--text);font:16px/1.45 var(--face);min-height:100vh}
-button,input{font:inherit;color:inherit}
-button{cursor:pointer}
-button:disabled{cursor:default;opacity:.4}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-h1,h2,h3,p,ul{margin:0;padding:0}
-ul{list-style:none}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible,.file:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+h1,h2,p{margin:0}
 canvas{display:block;width:100%}
 .soft{color:var(--soft)} .s{font-size:15px}
 .num{font-variant-numeric:tabular-nums}
+.demo{background:#f1efe6;color:#1c2422;padding:10px 24px;font-size:15px}
+main{max-width:1040px;margin:0 auto;padding:28px 24px 56px;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
 
-/* The strip for switching between moments isn't part of the app, and looks it. */
-.demo{background:#f1efe6;color:#1c2422;padding:10px 24px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:15px}
-.demo button{border:1px solid #87928c;background:none;border-radius:6px;padding:6px 12px}
-.demo button[aria-pressed=true]{background:#1c2422;color:#f1efe6}
-.demo :focus-visible{outline-color:#1c2422}
-
-main{max-width:1240px;margin:0 auto;padding:28px 24px 56px;display:grid;gap:32px}
 .btn{border:1px solid var(--line);background:var(--raised);border-radius:8px;padding:9px 16px;min-height:44px}
-.btn:hover:not(:disabled){border-color:var(--soft)}
-.btn.main{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:600}
-.btn.big{min-height:58px;padding:12px 24px;font-size:19px}
+.btn:hover{border-color:var(--soft)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:600;min-height:58px;padding:12px 28px;font-size:19px;min-width:220px}
 .icon{border:0;background:none;border-radius:6px;width:40px;height:40px;color:var(--soft)}
-.icon:hover:not(:disabled){background:var(--line);color:var(--text)}
+.icon:hover{background:var(--line);color:var(--text)}
 
-/* now playing */
-.now{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
-.now h1{font-size:clamp(34px,6vw,68px);line-height:1.02;font-weight:600;text-wrap:balance;overflow-wrap:anywhere}
-.left{font-size:clamp(34px,6vw,68px);line-height:1.02;text-align:right}
-.left small{display:block;font-size:16px;line-height:1.4;color:var(--soft)}
-.wide{grid-column:1/-1}
-.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px 24px}
-.next{font-size:21px}
-.acts{display:flex;flex-wrap:wrap;gap:10px}
+/* two slots, either side of the swap button */
+.slots{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:center}
+.slot{background:var(--panel);border-top:6px solid var(--k);border-radius:8px;padding:14px 16px 16px;display:grid;gap:10px;align-self:stretch}
+.slot h2{font-size:clamp(22px,3vw,30px);font-weight:600;line-height:1.15;overflow-wrap:anywhere}
+.slot .foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;align-self:end}
+.file{position:relative;display:inline-flex;align-items:center}
+.file input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font-size:0}
 
-/* mixing */
-.lanes{display:grid;gap:4px}
-.lane{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:center}
-.lane h1{font-size:clamp(20px,2.6vw,30px)}
-.fixes{display:flex;flex-wrap:wrap;gap:12px 40px}
-.fixes>div{display:grid;gap:8px}
-
-/* body */
-.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:40px;align-items:start}
-h2{font-size:21px;font-weight:600}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:12px}
-.song{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 20px;align-items:center;background:var(--panel);border-left:8px solid var(--k);border-radius:8px;padding:12px 10px 12px 16px;min-height:72px}
-.song.live{background:var(--raised)}
-.song h3{font-size:22px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
-.join{margin:0 0 0 3px;border-left:2px solid var(--line);padding:8px 0 8px 18px}
-.pill{border:1px solid var(--line);background:none;border-radius:8px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;text-align:left;width:100%;min-height:48px}
-.pill:hover:not(:disabled){border-color:var(--soft)}
-.pill svg,.kind svg{width:44px;height:22px;flex:none}
-.pill .go{margin-left:auto;color:var(--accent)}
-path{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-.add{border:2px dashed var(--line);border-radius:8px;padding:18px 16px;margin-top:12px;color:var(--soft)}
-
-/* transition editor, opened in place between its two songs */
-.edit{border:1px solid var(--accent);border-radius:10px;overflow:hidden}
-.edit>*{padding:14px 16px}
-.edit header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px}
-.wave{padding:0;background:#121a18;cursor:grab;touch-action:pan-y;height:104px}
-.wave:active{cursor:grabbing}
-.point{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding-block:6px}
-.point b{font-weight:600}
+/* where they meet */
+.meet{border-radius:10px;background:var(--panel);overflow:hidden}
+.point{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 16px}
 .point>span:last-child{margin-left:auto;display:flex;gap:4px;align-items:center}
-.kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.wave{background:#121a18;cursor:grab;touch-action:pan-y;height:128px}
+.wave:active{cursor:grabbing}
+.hint{padding:0 16px 14px}
+
+.listen{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}
+.listen p{font-size:19px}
+.kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .kind,.len button{background:none;border:1px solid var(--line);border-radius:8px}
 .kind{padding:10px;display:grid;gap:6px;justify-items:start;text-align:left}
+.kind svg{width:44px;height:22px}
 .len button{min-width:44px;min-height:44px}
 :is(.kind,.len button):hover{border-color:var(--soft)}
 :is(.kind,.len button)[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .len{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.ends{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;border-top:1px solid var(--line)}
-details{flex:1 1 220px}
+.style{display:grid;gap:12px}
+path{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 summary{cursor:pointer;padding:8px 0}
-.help{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 8px}
-
-/* library */
-.lib li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
-.lib input{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:44px;margin-bottom:12px}
-.empty{max-width:620px;padding:9vh 0;display:grid;gap:20px;justify-items:start}
-.empty h1{font-size:clamp(34px,6vw,60px);line-height:1.05;font-weight:600;text-wrap:balance}
-@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:620px){
-  main{padding:20px 16px 40px}.now{grid-template-columns:minmax(0,1fr)}.left{text-align:left}
-  .lane{grid-template-columns:minmax(0,1fr);gap:4px}.song{grid-template-columns:minmax(0,1fr) auto}.song .hide{display:none}
-}
+.help{display:grid;gap:12px;padding-top:6px}
+.help div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.help p{flex:1 1 300px}
+@media(max-width:680px){main{padding:20px 16px 40px}.slots{grid-template-columns:minmax(0,1fr);justify-items:stretch}.slots>.btn{justify-self:center}}
 </style>
 </head>
 <body>
-<div class="demo">
-  <span>Mockup, no sound. Jump to:</span>
-  <button data-scene="empty">First visit</button>
-  <button data-scene="prep">Getting ready</button>
-  <button data-scene="play">Party playing</button>
-  <button data-scene="mix">During a mix</button>
-</div>
+<p class="demo">Mockup: no sound yet, and the waveforms are made up. Changing a file only changes its name here.</p>
 <main id="app"></main>
-
 <script>
 const $ = (s) => document.querySelector(s);
-// Real names, lengths and tempos. The waveforms are made up.
-const songs = [
-  { id: 0, t: 'Nadia', len: 302, bpm: 84.92, first: 0.4, k: '#ff8f78', quiet: [60, 272], leave: 81, start: 23 },
-  { id: 1, t: 'Jiya Lage Na', sub: 'Hellkitty Jungle Edit', len: 124, bpm: 170.02, first: 0.2, k: '#74cfc4', quiet: [11, 118], leave: 65, start: 17 },
+// Real names, lengths and tempos of the two default songs.
+let songs = [
+  { id: 0, t: 'Nadia', len: 302, bpm: 84.92, first: 0.4, quiet: [60, 272], leave: 81, start: 23 },
+  { id: 1, t: 'Jiya Lage Na (Hellkitty Jungle Edit)', len: 124, bpm: 170.02, first: 0.2, quiet: [11, 118], leave: 65, start: 17 },
 ];
+const colours = ['#ff8f78', '#74cfc4'];
 const kinds = {
   blend: ['Smooth blend', 'M2 4C20 4 28 20 46 20', 'M2 20C20 20 28 4 46 4', 'One song fades out while the other fades in.'],
   bass: ['Bass swap', 'M2 5H24V19H46', 'M2 19H24V5H46', 'Both songs play, then the bass switches from one to the other.'],
@@ -130,94 +85,42 @@ const kinds = {
 const bar = (s) => 240 / s.bpm;
 const at = (s, n) => s.first + (n - 1) * bar(s);
 const time = (x) => `${Math.floor(Math.max(x, 0) / 60)}:${String(Math.floor(Math.max(x, 0) % 60)).padStart(2, '0')}`;
-const song = (i) => songs[queue[i].id];
-const auto = (a, b) => ({ kind: 'blend', len: 8, leave: a.leave, start: b.start, auto: true });
-const bars = (n) => `${n} ${n === 1 ? 'bar' : 'bars'}`;
+const icon = (k) => `<svg viewBox="0 0 48 24" aria-hidden="true"><path stroke="${colours[0]}" d="${kinds[k][1]}"/><path stroke="${colours[1]}" d="${kinds[k][2]}"/></svg>`;
+const escape = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const auto = () => ({ kind: 'blend', len: 8, leave: songs[0].leave, start: songs[1].start });
 
-let scene, queue, open, playing, pos, mix, preview, fix, helpOpen = false, find = '';
-
-function go(to) {
-  scene = to; queue = []; open = 0; playing = false; pos = 0; mix = null; preview = null; fix = 0; find = ''; helpOpen = false;
-  songs[0].first = 0.4; songs[1].first = 0.2;
-  if (to !== 'empty') queue = [{ id: 0 }, { id: 1, tr: auto(songs[0], songs[1]) }];
-  if (to === 'prep') open = 1;
-  if (to === 'play') { playing = true; pos = 152; }
-  if (to === 'mix') { playing = true; mix = 5; pos = at(songs[0], 81) + 5; }
-  draw();
-}
-const overlap = () => { const { tr } = queue[1]; return tr.kind === 'cut' ? 0.3 : tr.len * bar(song(0)); };
-const icon = (k) => `<svg viewBox="0 0 48 24" aria-hidden="true"><path stroke="var(--a)" d="${kinds[k][1]}"/><path stroke="var(--b)" d="${kinds[k][2]}"/></svg>`;
-
-function drawNow() {
-  const a = song(0), b = queue[1] && song(1);
-  if (mix !== null) return `<section class="now" aria-label="Mixing now">
-    <p class="next wide">Mixing into ${b.t}. If the beats sound out of step, nudge it.</p>
-    <div class="lanes wide">
-      <div class="lane"><h1 style="color:${a.k}">${a.t}</h1><canvas id="la" height="64"></canvas></div>
-      <div class="lane"><h1 style="color:${b.k}">${b.t}</h1><canvas id="lb" height="64"></canvas></div>
-    </div>
-    <div class="fixes wide">
-      <div><span class="soft">${b.t} is slightly off</span><div class="acts"><button class="btn big" data-fix="-.03">◀ Earlier</button><button class="btn big" data-fix=".03">Later ▶</button></div></div>
-      <div><span class="soft">It's on the wrong beat</span><div class="acts"><button class="btn big" data-fix="-.3533">◀ ½ beat</button><button class="btn big" data-fix=".3533">½ beat ▶</button></div></div>
-      <div style="margin-left:auto;align-self:end"><button class="btn big" data-do="pause">${playing ? 'Pause' : 'Play'}</button></div>
-    </div></section>`;
-  if (scene === 'prep') return `<section class="now" aria-label="First song">
-    <div><p class="soft">First up</p><h1>${a.t}</h1></div>
-    <button class="btn main big" data-do="start">Start the party</button></section>`;
-  return `<section class="now" aria-label="Now playing">
-    <div><p class="soft">${playing ? 'Playing now' : 'Paused'}</p><h1>${a.t}</h1></div>
-    <div class="left num"><small>${b ? 'Next mix in' : 'Music stops in'}</small><span id="count"></span></div>
-    <canvas id="whole" class="wide" height="72"></canvas>
-    <div class="foot wide"><p class="next">${b ? `Next: ${b.t}` : 'Nothing is next. Add a song.'}</p>
-      <div class="acts"><button class="btn big" data-do="pause">${playing ? 'Pause' : 'Play'}</button>
-      <button class="btn main big" data-do="mix" ${b && playing ? '' : 'disabled'}>Mix into next now</button></div></div></section>`;
-}
-
-function drawEdit(i) {
-  const a = song(i - 1), b = song(i), t = queue[i].tr, busy = scene !== 'prep';
-  const point = (s, which, word) => `<div class="point"><b style="color:${s.k}">${s.t}</b><span>${word} at bar ${t[which]} <span class="soft num">(${time(at(s, t[which]))})</span></span>
-    <span><button class="icon" data-point="${which}" data-by="-1" aria-label="${s.t}: one bar earlier">◀</button><span class="soft s">1 bar</span><button class="icon" data-point="${which}" data-by="1" aria-label="${s.t}: one bar later">▶</button></span></div>`;
-  return `<section class="edit" style="--a:${a.k};--b:${b.k}" aria-label="Transition from ${a.t} into ${b.t}">
-    <header><h2>${a.t} into ${b.t}</h2><div class="acts">${t.auto ? '<span class="soft" style="align-self:center">Set automatically</span>' : `<button class="btn" data-do="auto">Set automatically</button>`}<button class="btn" data-open="0">Done</button></div></header>
-    ${point(a, 'leave', 'leaves')}
-    <canvas class="wave" id="wa" data-which="leave" height="104"></canvas>
-    <canvas class="wave" id="wb" data-which="start" height="104"></canvas>
-    ${point(b, 'start', 'starts')}
-    <p class="soft s" style="padding-top:0">Drag either song sideways to change where they meet. Yellow is where both play.</p>
-    <div><div class="kinds">${Object.keys(kinds).map((k) => `<button class="kind" data-kind="${k}" aria-pressed="${t.kind === k}">${icon(k)}${kinds[k][0]}</button>`).join('')}</div>
-    <p class="soft s" style="margin-top:10px">${kinds[t.kind][3]}</p></div>
-    ${t.kind === 'cut' ? '' : `<div class="len"><span style="margin-right:8px">Length in bars</span>${[1, 2, 4, 8, 16].map((n) => `<button data-len="${n}" aria-pressed="${t.len === n}">${n}</button>`).join('')}<span class="soft num">about ${Math.round(t.len * bar(a))} seconds</span></div>`}
-    <div class="ends"><button class="btn main" data-do="preview" ${busy ? 'disabled' : ''}>${preview === null ? 'Listen to this mix' : 'Stop listening'}</button>
-      ${busy ? '<span class="soft s">You can listen before the party starts. Now it would play over the music.</span>' : ''}
-      <details ${helpOpen ? 'open' : ''}><summary>Beats sound off?</summary><p class="soft s">Move ${b.t} by half a beat, then listen again.</p><div class="help"><button class="btn" data-half="-1">◀ ½ beat</button><button class="btn" data-half="1">½ beat ▶</button></div></details></div>
-  </section>`;
-}
-
-function drawQueue() {
-  return queue.map((q, i) => {
-    const s = song(i), live = i === 0 && scene !== 'prep', fixed = i === 0 || mix !== null && i === 1;
-    let join = '';
-    if (i) {
-      const locked = mix !== null && i === 1;
-      join = `<div class="join">${open === i && !locked ? drawEdit(i) : `<button class="pill" data-open="${i}" ${locked ? 'disabled' : ''} style="--a:${song(i - 1).k};--b:${s.k}">${icon(q.tr.kind)}<span>${kinds[q.tr.kind][0]}${q.tr.kind === 'cut' ? '' : `, ${bars(q.tr.len)}`}</span><span class="soft s">Beats line up</span><span class="go">${locked ? 'Mixing now' : 'Change'}</span></button>`}</div>`;
-    }
-    return `<li>${join}<article class="song ${live ? 'live' : ''}" style="--k:${s.k}"><div><h3>${s.t}</h3><p class="soft s">${s.sub || (live ? 'Playing now' : i ? 'Up next' : 'First up')}</p></div>
-      <p class="hide soft num s">${Math.round(s.bpm)} BPM<br>${time(s.len)}</p>
-      <div>${fixed ? '' : `<button class="icon" data-move="-1" data-i="${i}" aria-label="Move ${s.t} up" ${i < 2 ? 'disabled' : ''}>↑</button><button class="icon" data-move="1" data-i="${i}" aria-label="Move ${s.t} down" ${i === queue.length - 1 ? 'disabled' : ''}>↓</button><button class="icon" data-remove="${i}" aria-label="Remove ${s.t}">✕</button>`}</div></article></li>`;
-  }).join('');
-}
-const drawLib = () => songs.filter((s) => (s.t + (s.sub || '')).toLowerCase().includes(find.toLowerCase())).map((s) => `<li><div>${s.t}<p class="soft s num">${Math.round(s.bpm)} BPM, ${time(s.len)}</p></div><button class="btn" data-add="${s.id}" aria-label="Add ${s.t}">Add</button></li>`).join('') || '<li class="soft">No songs match.</li>';
+let t = auto(), preview = null, helpOpen = false;
 
 function draw() {
-  document.querySelectorAll('[data-scene]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.scene === scene));
-  if (scene === 'empty') {
-    $('#app').innerHTML = `<section class="empty"><h1>Pick your songs, then go enjoy the party.</h1><p class="soft" style="font-size:19px">Choose the folder with your music. The app finds each song's beat and mixes one into the next. Your songs stay on this computer.</p><button class="btn main big" data-scene="prep">Choose music folder</button></section>`;
-    return;
-  }
-  $('#app').innerHTML = `${drawNow()}<div class="cols"><section><div class="top"><h2>Setlist</h2></div><ul>${drawQueue()}</ul><p class="add">Add a song from your music to play it after ${song(queue.length - 1).t}.</p></section>
-    <section class="lib"><div class="top"><h2>Your music</h2><button class="btn">Change folder</button></div><input type="search" id="find" placeholder="Search songs" aria-label="Search songs" value="${find}"><ul id="lib">${drawLib()}</ul></section></div>`;
+  songs.forEach((s, i) => { s.k = colours[i]; });
+  const [a, b] = songs;
+  const slot = (s, i) => `<section class="slot" style="--k:${s.k}"><div><p class="soft s">${i ? 'Second song' : 'First song'}</p><h2>${escape(s.t)}</h2></div>
+    <div class="foot"><span class="soft num">${Math.round(s.bpm)} BPM, ${time(s.len)}</span><label class="btn file">Change file<input type="file" accept="audio/*" data-slot="${i}"></label></div></section>`;
+  const point = (s, which, word) => `<div class="point"><span><b style="color:${s.k}">${label(which)}</b> ${word} at ${time(at(s, t[which]))} <span class="soft num">(bar ${t[which]})</span></span>
+    <span><button class="icon" data-point="${which}" data-by="-1" aria-label="${label(which)}: one bar earlier">◀</button><span class="soft s">1 bar</span><button class="icon" data-point="${which}" data-by="1" aria-label="${label(which)}: one bar later">▶</button></span></div>`;
+  $('#app').innerHTML = `
+  <div class="slots">${slot(a, 0)}<button class="btn" data-do="swap" aria-label="Swap the two songs">⇄ Swap</button>${slot(b, 1)}</div>
+  <section class="meet" aria-label="Where the songs meet">
+    ${point(a, 'leave', 'starts to leave')}
+    <canvas class="wave" id="wa" data-which="leave" height="128"></canvas>
+    <canvas class="wave" id="wb" data-which="start" height="128"></canvas>
+    ${point(b, 'start', 'comes in')}
+    <p class="soft s hint">Drag either song sideways to change where they meet. Yellow is where both play.</p>
+  </section>
+  <section class="listen"><button class="btn main" data-do="listen">${preview === null ? '▶ Listen' : 'Stop'}</button><p id="state" aria-live="polite"></p></section>
+  <section class="style" aria-label="Transition style">
+    <div class="kinds">${Object.keys(kinds).map((k) => `<button class="kind" data-kind="${k}" aria-pressed="${t.kind === k}">${icon(k)}${kinds[k][0]}</button>`).join('')}</div>
+    <p class="soft s">${kinds[t.kind][3]}</p>
+    ${t.kind === 'cut' ? '' : `<div class="len"><span style="margin-right:8px">Length in bars</span>${[1, 2, 4, 8, 16].map((n) => `<button data-len="${n}" aria-pressed="${t.len === n}">${n}</button>`).join('')}<span class="soft num">about ${Math.round(t.len * bar(a))} seconds</span></div>`}
+  </section>
+  <details ${helpOpen ? 'open' : ''}><summary>Beats sound off?</summary><div class="help">
+    <div><p>Move the second song by half a beat, then listen again.</p><button class="btn" data-half="-1">◀ ½ beat</button><button class="btn" data-half="1">½ beat ▶</button></div>
+    ${songs.map((s, i) => `<div><p>${i ? 'Second' : 'First'} song's speed looks wrong <span class="soft num">(${Math.round(s.bpm)} BPM)</span></p><button class="btn" data-tempo="0.5" data-song="${i}">Halve it</button><button class="btn" data-tempo="2" data-song="${i}">Double it</button></div>`).join('')}
+    <div><p>Start again with the app's own choices.</p><button class="btn" data-do="reset">Reset</button></div>
+  </div></details>`;
   paint();
 }
+const label = (which) => (which === 'leave' ? 'First song' : 'Second song');
 
 /* Drawing. Loudness of a song at a moment: made up, with hits on its beats. */
 function level(s, x) {
@@ -254,81 +157,53 @@ function drawWave(id, s, a, x0, zoneFrom, zoneTo, startsHere) {
   g.globalAlpha = 1; g.fillStyle = '#ffc857'; g.fillRect((startsHere ? zoneFrom : zoneTo) - 1, 0, 2, h);
   if (preview !== null) { g.fillStyle = '#f1efe6'; g.fillRect(preview / per, 0, 2, h); }
 }
-function drawLane(id, s, now) {
-  const c = canvas(id); if (!c) return; const { g, w, h } = c, beat = 120 / songs[1].bpm, mid = w * 0.35, px = Math.min(w / 7, 130) / beat;
-  g.fillStyle = '#1f2c29'; g.fillRect(0, 0, w, h);
-  for (let n = Math.ceil((now - mid / px) / beat); (n * beat - now) * px + mid < w; n++) {
-    const x = (n * beat - now) * px + mid, hit = Math.abs(x - mid) < 9;
-    g.fillStyle = s.k; g.globalAlpha = hit ? 1 : 0.65; g.fillRect(x - 4, n % 4 ? 16 : 6, 8, n % 4 ? h - 32 : h - 12);
-  }
-  g.globalAlpha = 1; g.fillStyle = '#f1efe6'; g.fillRect(mid - 1, 0, 2, h);
-}
 function paint() {
-  if (scene === 'empty') return;
-  const a = song(0), next = queue[1];
-  if (mix !== null) { drawLane('#la', a, mix); drawLane('#lb', song(1), mix - fix); }
-  const leaves = next ? at(a, next.tr.leave) : a.len;
-  if ($('#count')) $('#count').textContent = time(leaves - pos);
-  const c = canvas('#whole');
-  if (c) {
-    const { g, w, h } = c, per = a.len / w;
-    if (next) { g.fillStyle = 'rgba(255,200,87,.22)'; g.fillRect(leaves / per, 0, Math.max(overlap() / per, 3), h); }
-    for (let x = 0; x < w; x += 4) {
-      // The tallest hit in each slice, so that the outline follows the song and not single beats.
-      const quiet = x * per < a.quiet[0] || x * per > a.quiet[1] ? 0.35 : 1;
-      const v = (0.62 + 0.3 * Math.sin(x * 0.31) * Math.sin(x * 0.083)) * quiet * h;
-      g.fillStyle = a.k; g.globalAlpha = x * per < pos ? 0.35 : 1; g.fillRect(x, (h - v) / 2, 3, v);
-    }
-    g.globalAlpha = 1; g.fillStyle = '#f1efe6'; g.fillRect(pos / per - 1, 0, 3, h);
-  }
-  if (open && queue[open] && $('#wa')) {
-    const p = song(open - 1), q = song(open), t = queue[open].tr, w = $('#wa').clientWidth, one = w / SHOWN;
-    const from = BEFORE * one, to = from + (t.kind === 'cut' ? 0 : t.len * one);
-    drawWave('#wa', p, p, at(p, t.leave) - BEFORE * bar(p), from, to, false);
-    drawWave('#wb', q, p, at(q, t.start) - BEFORE * bar(p), from, to, true);
-  }
+  const [a, b] = songs, one = $('#wa').clientWidth / SHOWN;
+  const from = BEFORE * one, to = from + (t.kind === 'cut' ? 0 : t.len * one);
+  drawWave('#wa', a, a, at(a, t.leave) - BEFORE * bar(a), from, to, false);
+  drawWave('#wb', b, a, at(b, t.start) - BEFORE * bar(a), from, to, true);
+  const p = preview === null ? null : preview / bar(a) - BEFORE;
+  const state = p === null ? 'Plays from just before the transition to just after.' : p < 0 ? 'First song' : p < (t.kind === 'cut' ? 0 : t.len) ? 'Both songs' : 'Second song';
+  if ($('#state').textContent !== state) $('#state').textContent = state;
 }
 
 const inside = (s, n) => Math.min(Math.max(n, 1), Math.floor((s.len - s.first) / bar(s)) - 1);
 function setPoint(which, n) {
-  const t = queue[open].tr, s = song(which === 'leave' ? open - 1 : open);
-  n = inside(s, n); if (n === t[which]) return; t[which] = n; t.auto = false; draw();
+  n = inside(songs[which === 'leave' ? 0 : 1], n);
+  if (n !== t[which]) { t[which] = n; preview = null; draw(); }
 }
-function relink() { queue.forEach((q, i) => { if (i) q.tr = q.tr && q.after === queue[i - 1].id ? q.tr : auto(song(i - 1), song(i)); if (i) q.after = queue[i - 1].id; else delete q.tr; }); open = 0; }
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  const d = b.dataset, t = queue[open]?.tr;
-  if (d.scene) return go(d.scene);
-  if (d.open) { open = Number(d.open); preview = null; }
-  else if (d.kind) { t.kind = d.kind; t.auto = false; }
-  else if (d.len) { t.len = Number(d.len); t.auto = false; }
-  else if (d.point) return setPoint(d.point, t[d.point] + Number(d.by)), $(`[data-point="${d.point}"][data-by="${d.by}"]`)?.focus();
-  else if (d.half) { helpOpen = true; song(open).first += Number(d.half) * 60 / song(open).bpm; }
-  else if (d.add) { queue.push({ id: Number(d.add), after: queue.at(-1).id }); queue.at(-1).tr = auto(song(queue.length - 2), song(queue.length - 1)); }
-  else if (d.remove) { queue.splice(Number(d.remove), 1); relink(); }
-  else if (d.move) { const i = Number(d.i), j = i + Number(d.move); [queue[i], queue[j]] = [queue[j], queue[i]]; relink(); }
-  else if (d.fix) { fix += Number(d.fix); return paint(); }
-  else if (d.do === 'start') { scene = 'play'; playing = true; pos = 0; open = 0; preview = null; }
-  else if (d.do === 'pause') playing = !playing;
-  else if (d.do === 'mix') { mix = 0; fix = 0; open = 0; }
-  else if (d.do === 'auto') queue[open].tr = auto(song(open - 1), song(open));
-  else if (d.do === 'preview') preview = preview === null ? 0 : null;
-  else return;
-  const key = ['kind', 'len', 'half', 'open', 'do'].find((k) => d[k]);
+  const d = b.dataset, listening = preview !== null;
+  preview = null; // any change stops the music
+  if (d.kind) t.kind = d.kind;
+  else if (d.len) t.len = Number(d.len);
+  else if (d.point) setPoint(d.point, t[d.point] + Number(d.by));
+  else if (d.half) songs[1].first += (Number(d.half) * 30) / songs[1].bpm;
+  else if (d.tempo) {
+    const s = songs[d.song], which = Number(d.song) ? 'start' : 'leave', when = at(s, t[which]);
+    s.bpm *= Number(d.tempo); t[which] = inside(s, Math.round((when - s.first) / bar(s)) + 1);
+  }
+  else if (d.do === 'swap') { songs.reverse(); t = auto(); }
+  else if (d.do === 'reset') { songs.forEach((s) => { s.bpm = s.id ? 170.02 : 84.92; s.first = s.id ? 0.2 : 0.4; }); t = auto(); }
+  else if (d.do === 'listen') preview = listening ? null : 0;
   draw();
-  if (key) $(`[data-${key}="${d[key]}"]`)?.focus({ preventScroll: true });
+  $(Object.entries(d).map(([k, v]) => `[data-${k}="${v}"]`).join(''))?.focus({ preventScroll: true });
 });
-document.addEventListener('input', (e) => { if (e.target.id === 'find') { find = e.target.value; $('#lib').innerHTML = drawLib(); } });
+document.addEventListener('change', (e) => {
+  const file = e.target.files?.[0]; if (!file) return;
+  songs[e.target.dataset.slot].t = file.name.replace(/\.[^.]*$/, ''); preview = null; draw();
+});
 document.addEventListener('toggle', (e) => { if (e.target.matches?.('details')) helpOpen = e.target.open; }, true);
 let drag = null;
 document.addEventListener('pointerdown', (e) => {
   const c = e.target.closest('.wave'); if (!c) return; const { which } = c.dataset;
-  drag = { which, x: e.clientX, from: queue[open].tr[which], w: c.clientWidth }; e.preventDefault();
+  drag = { which, x: e.clientX, from: t[which], w: c.clientWidth }; e.preventDefault();
 });
 document.addEventListener('pointermove', (e) => {
-  if (!drag) return; const a = song(open - 1), s = drag.which === 'leave' ? a : song(open);
-  setPoint(drag.which, drag.from - Math.round(((e.clientX - drag.x) * SHOWN * bar(a)) / drag.w / bar(s)));
+  if (!drag) return; const s = songs[drag.which === 'leave' ? 0 : 1];
+  setPoint(drag.which, drag.from - Math.round(((e.clientX - drag.x) * SHOWN * bar(songs[0])) / drag.w / bar(s)));
 });
 for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => { drag = null; });
 addEventListener('resize', paint);
@@ -336,19 +211,10 @@ addEventListener('resize', paint);
 let last = performance.now();
 requestAnimationFrame(function frame(now) {
   const step = Math.min((now - last) / 1000, 0.1); last = now;
-  if (preview !== null) { preview += step; if (preview > SHOWN * bar(song(open - 1))) { preview = null; draw(); } }
-  if (playing) {
-    pos += step;
-    if (mix !== null) {
-      mix += step;
-      if (mix > overlap()) { pos = at(song(1), queue[1].tr.start) + overlap(); queue.shift(); delete queue[0].tr; mix = null; scene = 'play'; draw(); }
-    } else if (queue[1] && pos >= at(song(0), queue[1].tr.leave)) { mix = 0; fix = 0; open = 0; draw(); }
-    else if (pos >= song(0).len) { pos = song(0).len; playing = false; draw(); }
-  }
-  if (playing || preview !== null) paint();
+  if (preview !== null) { preview += step; if (preview > SHOWN * bar(songs[0])) { preview = null; draw(); } else paint(); }
   requestAnimationFrame(frame);
 });
-go('prep');
+draw();
 </script>
 </body>
 </html>
