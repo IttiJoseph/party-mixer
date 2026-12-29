@@ -8,3 +8,9 @@ playwright-report/
 *.aac
 *.wav
 *.flac
+*.opus
+*.ogg
+*.webm
+*.mp4
+*.aif
+*.aiff
