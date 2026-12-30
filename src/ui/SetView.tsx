@@ -5,7 +5,7 @@ import { SURE } from '../analysis/points';
 import { barTime } from '../audio/tempo';
 import { jumpPoints } from '../media/look';
 import { insert, newKey, savePart, type Entry } from '../night/night';
-import { SHORTEST, changeMark, cut, draftOf, isCut, marksIn, songsOf, uncut, type Draft, type Mark } from '../night/pieces';
+import { SHORTEST, changeMark, cut, draftOf, isCut, markAll, marksIn, moveStart, songsOf, uncut, type Draft, type Mark } from '../night/pieces';
 import { readTracks, tracksAbout, type Track } from '../night/tracks';
 import { TagChips, type TagMenuAt } from './bits';
 import { drawWave, scaleFor } from './wave';
@@ -43,6 +43,8 @@ export function SetView({ app, entry, openTags, close }: Props) {
   const [pasting, setPasting] = useState(false);
   const [done, setDone] = useState('');
   const [hover, setHover] = useState<number>();
+  /** What was said before the set was opened isn't about it. */
+  const told = useRef(app.message);
   const preview = app.preview;
   const position = preview.positions[0];
   const [, redraw] = useReducer((n: number, _: void) => n + 1, 0);
@@ -67,11 +69,14 @@ export function SetView({ app, entry, openTags, close }: Props) {
     typed.current = where;
   };
   /** Another part of the set. It is a new one, unless a saved part was opened to be changed. */
-  const another = (start: number, end: number): Draft => ({ ...(saved && { id: saved.id, name: draft?.name }), marks: draft?.marks ?? [], start, end });
+  const another = (start: number, end: number): Draft => ({ ...(saved && { id: saved.id, name: draft?.name }), marks: draft && draft.marks.length > 1 ? draft.marks : [], start, end });
   const back = () => {
     if (past.length === 0) return;
-    setDraft(past.at(-1));
-    if (!saved) app.keepDraft(file, past.at(-1));
+    const before = past.at(-1);
+    // Saving isn't undone here, so it stays the part that was saved.
+    const next = before && draft?.id && !before.id ? { ...before, id: draft.id } : before;
+    setDraft(next);
+    if (!saved) app.keepDraft(file, next);
     setPast(past.slice(0, -1));
   };
 
@@ -85,7 +90,8 @@ export function SetView({ app, entry, openTags, close }: Props) {
     list.filter((point) => Math.abs(point - time) <= reach).sort((a, b) => Math.abs(a - time) - Math.abs(b - time))[0];
 
   const partName = draft?.name?.trim() || (draft ? `${setTitle} · ${clock(draft.start)}–${clock(draft.end)}` : '');
-  const songs = draft ? songsOf(draft, file, partName) : [];
+  const isKind = (kind?: string) => kind !== undefined && app.night.kinds.includes(kind);
+  const songs = draft ? songsOf(draft, file, partName).map(({ kind, ...song }) => ({ ...song, ...(isKind(kind) && { kind }) })) : [];
 
   // The close-up follows the picked part, with a little room around it.
   const margin = draft ? Math.max(10, (draft.end - draft.start) * 0.04) : 0;
@@ -113,7 +119,7 @@ export function SetView({ app, entry, openTags, close }: Props) {
   // Keys always act on what is on the screen now.
   const keys = useRef<(event: KeyboardEvent) => void>(() => {});
   keys.current = (event) => {
-    if ((event.target as Element).closest('input, textarea, [role=dialog]')) return;
+    if ((event.target as Element).closest('input, textarea') || document.querySelector('[role=dialog]')) return;
     const command = event.metaKey || event.ctrlKey;
     if (command && event.key === 'z' && !event.shiftKey) back();
     else if (command || event.altKey) return;
@@ -151,7 +157,7 @@ export function SetView({ app, entry, openTags, close }: Props) {
   }, [notes.size, setTitle]);
 
   function cutWith(marks: Mark[]): void {
-    const next = { ...draft!, marks };
+    const next = markAll(draft!, marks);
     change(next);
     if (!isCut(next)) setDone('None of those songs start inside the part you picked.');
   }
@@ -172,7 +178,8 @@ export function SetView({ app, entry, openTags, close }: Props) {
     // Saving again changes the same part.
     const next = { ...draft!, id, name: partName };
     setDraft(next);
-    if (!saved) app.keepDraft(file, next);
+    // What was kept for the next time this set is opened mustn't bring back an older version.
+    if (!saved || app.drafts.get(file)?.id === id) app.keepDraft(file, next);
     setDone('Saved. It’s at the top of your catalog now.');
   }
 
@@ -210,7 +217,7 @@ export function SetView({ app, entry, openTags, close }: Props) {
         // In the close-up, dragging across would throw away what is being looked at closely.
         if (isClose || Math.abs(at - hold.from) < LEAST) return;
         change(another(Math.min(at, hold.from), Math.max(at, hold.from)), false);
-      } else if (draft && kind === 'start') change({ ...draft, start: Math.min(at, draft.end - LEAST) }, false);
+      } else if (draft && kind === 'start') change(moveStart(draft, Math.min(at, draft.end - LEAST)), false);
       else if (draft && kind === 'end') change({ ...draft, end: Math.max(at, draft.start + LEAST) }, false);
       else if (draft && typeof kind === 'object') {
         const marks = marksIn(draft);
@@ -239,7 +246,7 @@ export function SetView({ app, entry, openTags, close }: Props) {
       const next = event.shiftKey ? (by > 0 ? good.find((point) => point > now + 0.01) : good.findLast((point) => point < now - 0.01)) : now + by;
       if (next === undefined) return;
       const time = Math.min(duration, Math.max(0, next));
-      change(which === 'start' ? { ...draft, start: Math.min(time, draft.end - LEAST) } : { ...draft, end: Math.max(time, draft.start + LEAST) });
+      change(which === 'start' ? moveStart(draft, Math.min(time, draft.end - LEAST)) : { ...draft, end: Math.max(time, draft.start + LEAST) });
     }
 
     return (
@@ -293,6 +300,7 @@ export function SetView({ app, entry, openTags, close }: Props) {
         <button type="button" disabled={past.length === 0} onClick={back}>↶ Undo</button>
       </header>
       {info?.problem && <p class="problem">This file can’t be found or played.</p>}
+      {app.message && app.message !== told.current && <p class="problem" role="alert">{app.message}</p>}
 
       <h2>1 · Drag across the set to pick the part you like</h2>
       {lane('The whole set', [0, duration], false)}
@@ -322,7 +330,7 @@ export function SetView({ app, entry, openTags, close }: Props) {
               <button type="button" title={`From “${noted.name}”, next to your music`} onClick={() => cutWith(noted.tracks.map(markOf))}>Use the {noted.tracks.length} songs from your notes</button>
             )}
             {look && look.chapters.length > 1 && (
-              <button type="button" onClick={() => change({ ...draft, marks: look.chapters.map(({ at, title }) => ({ at, title })) })}>Use the {look.chapters.length} songs marked in the file</button>
+              <button type="button" onClick={() => cutWith(look.chapters.map(({ at, title }) => ({ at, title })))}>Use the {look.chapters.length} songs marked in the file</button>
             )}
             {isCut(draft) && <button type="button" class="quiet" onClick={() => change({ ...draft, marks: [] })}>Take out all cuts</button>}
           </div>
@@ -409,7 +417,7 @@ function PasteList({ app, set, use, close }: { app: App; set: string; use(marks:
   const notes = [...app.library.notes.keys()];
   return (
     <div class="shade" onPointerDown={(event) => event.target === event.currentTarget && close()} onKeyDown={(event) => event.key === 'Escape' && close()}>
-      <div class="box" role="dialog" aria-label="Track list">
+      <div class="box" role="dialog" aria-label="Track list" tabIndex={-1}>
         <h2>Paste a track list with times</h2>
         <p class="soft">One song a line, with the time it starts at in the set, like “12:30 Artist – Title”.</p>
         <textarea ref={area} rows={12} value={text} onInput={(event) => setText(event.currentTarget.value)} aria-label="The track list" placeholder={'0:00 First song\n3:20 Second song'} />

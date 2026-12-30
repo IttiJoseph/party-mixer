@@ -25,10 +25,20 @@ function titleIn(text: string): string {
     .trim();
 }
 
-/** Each track comes after the one before. A time that goes back is something else, such as a length. */
+/** Each track comes after the one before. What doesn't fit in the longest such row is something else, such as a length or a slip. */
 function inOrder(tracks: Track[]): Track[] {
+  // How many can follow each one, itself included.
+  const row = tracks.map(() => 1);
+  for (let i = tracks.length - 1; i >= 0; i--) {
+    for (let j = i + 1; j < tracks.length; j++) if (tracks[j].at > tracks[i].at) row[i] = Math.max(row[i], row[j] + 1);
+  }
   const list: Track[] = [];
-  for (const track of tracks) if (list.length === 0 || track.at > list.at(-1)!.at) list.push(track);
+  let left = tracks.reduce((most, _, i) => Math.max(most, row[i]), 0);
+  tracks.forEach((track, i) => {
+    if (row[i] !== left || (list.length > 0 && track.at <= list.at(-1)!.at)) return;
+    list.push(track);
+    left--;
+  });
   return list;
 }
 

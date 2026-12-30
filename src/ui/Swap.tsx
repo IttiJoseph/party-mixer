@@ -24,7 +24,7 @@ export function Swap({ app, row, close }: { app: App; row: Row; close(): void })
   const taken = new Set([...queue, app.playing, app.coming].map((song) => song && `${song.file}@${song.start}`));
 
   const all = app.catalog
-    .filter((entry) => !isSet(entry) && entry.songs[0].file !== row.file)
+    .filter((entry) => !isSet(entry) && entry.songs[0].file !== row.file && !app.problemOf(entry.songs[0]))
     .map((entry) => {
       const traits = app.traitsOf(entry.songs);
       const isTaken = taken.has(`${entry.songs[0].file}@${entry.songs[0].start}`);

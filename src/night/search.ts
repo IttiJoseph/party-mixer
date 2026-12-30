@@ -8,7 +8,7 @@ export interface Found extends Traits {
 }
 
 /** One thing that was asked for. A song has to answer to each. */
-type Wish = { word: string; size?: Size; kind?: string } | { than: Direction; word: string };
+type Wish = { word: string; size?: Size; kind?: string } | { than: Direction; word: string } | { not: { size?: Size; kind?: string }; word: string };
 
 const SIZE_WORDS: Record<Size, string[]> = {
   mellow: ['mellow', 'chill', 'chilled', 'calm', 'soft', 'relaxed', 'relaxing', 'quiet', 'gentle', 'easy', 'slow', 'lowkey'],
@@ -23,7 +23,7 @@ const ALIASES: Record<string, string> = {
   drumandbass: 'DnB', drumnbass: 'DnB', dandb: 'DnB', jungle: 'DnB', weird: 'Experimental',
 };
 /** Words that only link the others. */
-const FILLER = new Set(['a', 'an', 'the', 'some', 'something', 'song', 'songs', 'music', 'track', 'tracks', 'stuff', 'please', 'play', 'and', 'or', 'bit', 'little', 'much', 'very', 'with', 'like', 'that', 'is', 'kind', 'of', 'vibe', 'vibes']);
+const FILLER = new Set(['a', 'an', 'the', 'some', 'something', 'song', 'songs', 'music', 'track', 'tracks', 'stuff', 'please', 'play', 'and', 'or', 'bit', 'little', 'much', 'very', 'with', 'like', 'that', 'is', 'kind', 'of', 'vibe', 'vibes', 'more', 'less']);
 
 export const plain = (text: string): string =>
   text
@@ -31,7 +31,7 @@ export const plain = (text: string): string =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f'’]/g, '')
     .replace(/&/g, ' and ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim();
 
 /** How many letters are wrong, missing, extra or swapped, as long as it isn't more than `most`. */
@@ -98,10 +98,18 @@ export function readQuery(text: string, kinds: string[]): Wish[] {
         continue;
       }
     }
+    if (['less', 'no', 'not', 'without'].includes(word) && next) {
+      const not = meaning(next, kinds);
+      if (not.size || not.kind) {
+        wishes.push({ not, word: `${word} ${next}` });
+        i++;
+        continue;
+      }
+    }
     if (CALMER.includes(word) || BIGGER.includes(word)) wishes.push({ than: CALMER.includes(word) ? 'calmer' : 'bigger', word });
     else wishes.push({ word, ...meaning(word, kinds) });
   }
-  const real = wishes.filter((wish) => 'than' in wish || !FILLER.has(wish.word));
+  const real = wishes.filter((wish) => 'than' in wish || 'not' in wish || !FILLER.has(wish.word));
   return real.length > 0 ? real : wishes;
 }
 
@@ -119,6 +127,8 @@ export function search<T extends Found>(text: string, all: T[], kinds: string[],
           // With nothing to compare with, "more mellow" is just mellow.
           const fits = from ? compare(from, song) === wish.than : song.size === (wish.than === 'calmer' ? 'mellow' : 'hype');
           best = fits ? 1 : 0;
+        } else if ('not' in wish) {
+          best = (wish.not.size && song.size === wish.not.size) || (wish.not.kind && song.kind === wish.not.kind) ? 0 : 1;
         } else {
           best = Math.max(...words.map((word) => likeness(wish.word, word)));
           if ((wish.size && song.size === wish.size) || (wish.kind && song.kind === wish.kind)) best = Math.max(best, 0.95);
@@ -138,6 +148,7 @@ export function understood(text: string, kinds: string[], sizeNames: Record<Size
   return readQuery(text, kinds)
     .flatMap((wish) => {
       if ('than' in wish) return [from ? `${wish.than} than “${from}”` : sizeNames[wish.than === 'calmer' ? 'mellow' : 'hype']];
+      if ('not' in wish) return [`not ${wish.not.size ? sizeNames[wish.not.size] : wish.not.kind}`];
       return wish.size ? [sizeNames[wish.size]] : wish.kind ? [wish.kind] : [];
     })
     .join(' · ');

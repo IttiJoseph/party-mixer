@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeMark, cut, draftOf, isCut, marksIn, songsOf, uncut, type Draft } from '../../src/night/pieces';
+import { changeMark, cut, draftOf, isCut, markAll, marksIn, moveStart, songsOf, uncut, type Draft } from '../../src/night/pieces';
 
 const part: Draft = { start: 600, end: 1380, marks: [] };
 const songs = (draft: Draft) => songsOf(draft, 'set', 'The part').map(({ title, start, end }) => [title, start, end]);
@@ -47,5 +47,22 @@ describe('picking a part of a set', () => {
     expect(songsOf(draftOf(entry), 'set', 'The part')).toEqual(entry.songs);
     const whole = { id: 'q', title: 'Uncut', songs: songsOf(part, 'set', 'Uncut') };
     expect(songsOf(draftOf(whole), 'set', 'Uncut')).toEqual(whole.songs);
+  });
+
+  it('stays one song, with its tags, when the start is moved', () => {
+    const tagged = changeMark(part, 0, { kind: 'Dance' });
+    expect(songsOf(moveStart(tagged, 500), 'set', 'x')).toEqual([{ title: 'x', file: 'set', start: 500, end: 1380, kind: 'Dance' }]);
+    const list = moveStart(cut(changeMark(part, 0, { title: 'One' }), { at: 800, title: 'Two' }), 500);
+    expect(songs(list)).toEqual([['One', 500, 800], ['Two', 800, 1380]]);
+    // A list for the whole set has other songs before it.
+    const marks = [{ at: 0, title: 'A' }, { at: 600, title: 'B' }, { at: 900, title: 'C' }];
+    expect(songs(moveStart({ ...part, marks }, 300))).toEqual([['A', 300, 600], ['B', 600, 900], ['C', 900, 1380]]);
+    expect(songs(moveStart(moveStart({ ...part, marks }, 950), 700))).toEqual([['B', 700, 900], ['C', 900, 1380]]);
+  });
+
+  it('makes no song that is hardly there', () => {
+    const marks = [{ at: 700, title: 'A' }, { at: 701, title: 'B' }, { at: 702.5, title: 'C' }];
+    expect(songs({ ...part, marks }).map(([title]) => title)).toEqual(['The part, song 1', 'A', 'C']);
+    expect(songs(uncut(markAll(part, marks), 1)).map(([title]) => title)).toEqual(['The part, song 1', 'C']);
   });
 });

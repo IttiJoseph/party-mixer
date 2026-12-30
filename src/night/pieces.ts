@@ -24,7 +24,16 @@ export const SHORTEST = 2;
 export function marksIn({ start, end, marks }: Draft): Mark[] {
   const sorted = [...marks].sort((a, b) => a.at - b.at);
   const first = sorted.findLast(({ at }) => at < start + SHORTEST);
-  return [{ ...first, at: start }, ...sorted.filter(({ at }) => at >= start + SHORTEST && at <= end - SHORTEST)];
+  const list: Mark[] = [{ ...first, at: start }];
+  for (const mark of sorted) if (mark.at >= list.at(-1)!.at + SHORTEST && mark.at <= end - SHORTEST) list.push(mark);
+  return list;
+}
+
+/** Moves the start of the part. Made earlier, its first song gets longer, unless there is a mark for another one before it. */
+export function moveStart(draft: Draft, start: number): Draft {
+  const first = draft.marks.reduce<Mark | undefined>((one, mark) => (!one || mark.at < one.at ? mark : one), undefined);
+  const isOwn = first && first.at < draft.start + SHORTEST && start < first.at;
+  return { ...draft, start, marks: isOwn ? draft.marks.map((mark) => (mark === first ? { ...mark, at: start } : mark)) : draft.marks };
 }
 
 /** Whether it is cut at all. */
@@ -65,7 +74,11 @@ export function uncut(draft: Draft, index: number): Draft {
 }
 
 /** Puts the marks of a track list in place of all others. */
-export const markAll = (draft: Draft, marks: Mark[]): Draft => ({ ...draft, marks });
+export function markAll(draft: Draft, marks: Mark[]): Draft {
+  const list: Mark[] = [];
+  for (const mark of [...marks].sort((a, b) => a.at - b.at)) if (list.length === 0 || mark.at >= list.at(-1)!.at + SHORTEST) list.push(mark);
+  return { ...draft, marks: list };
+}
 
 /** A saved part, ready to be changed. */
 export function draftOf({ id, title, songs }: Entry): Draft {

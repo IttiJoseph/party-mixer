@@ -35,6 +35,11 @@ describe('search', () => {
     ['drum & bass', ['Night']],
     ['d&b', ['Night']],
     ['dnb', ['Night']],
+    ['more hip hop', ['Chill']],
+    ['something more groovy', ['Moonlit', 'Hip']],
+    ['mellow no bollywood', ['Paper']],
+    ['less bollywood mellow', ['Paper']],
+    ['गाना', []],
     ['zzzz', []],
   ])('%s', (text, titles) => expect(find(text)).toEqual(titles));
 

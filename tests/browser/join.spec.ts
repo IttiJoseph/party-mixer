@@ -59,6 +59,9 @@ test('moves where they meet, by buttons and by dragging, and goes back to automa
   await button(page, 'Back to automatic').click();
   await expect.poll(() => time(page, 'starts to leave')).toBe(leaves);
   await expect.poll(() => time(page, 'comes in')).toBe(comesIn);
+  // That button is gone now, but the keys still work.
+  await page.keyboard.press('Escape');
+  await expect(box(page)).toBeHidden();
 });
 
 test('lines up the beats by hand', async ({ page }) => {

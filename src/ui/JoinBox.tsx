@@ -213,7 +213,7 @@ export function JoinBox({ app, a, b, close }: { app: App; a: Row; b: Row; close(
             </div>
           )}
           <span />
-          {Object.keys(choice).length > 0 && <button type="button" class="quiet" onClick={() => change({})}>Back to automatic</button>}
+          {Object.keys(choice).length > 0 && <button type="button" class="quiet" onClick={() => (box.current!.focus(), change({}))}>Back to automatic</button>}
           <button type="button" onClick={close}>Done</button>
         </div>
       </div>

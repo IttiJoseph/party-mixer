@@ -45,7 +45,7 @@ export function Popup({ x, y, label, onClose, children }: { x: number; y: number
     return () => document.removeEventListener('pointerdown', away, true);
   }, []);
   return (
-    <div ref={box} class="popup" role="dialog" aria-label={label}>
+    <div ref={box} class="popup" role="dialog" aria-label={label} tabIndex={-1}>
       {children}
     </div>
   );
@@ -89,7 +89,11 @@ export function TagMenu({ app, menu, onClose }: { app: App; menu: TagMenuAt; onC
       <div class="choices">
         {app.night.kinds.map((kind) =>
           isEditing ? (
-            <button type="button" class="tag" key={kind} title={`Take “${kind}” off the list and off every song`} aria-label={`Remove the kind ${kind}`} onClick={() => app.edit(`removing the kind “${kind}”`, (night) => dropKind(night, kind))}>
+            <button type="button" class="tag" key={kind} title={`Take “${kind}” off the list and off every song`} aria-label={`Remove the kind ${kind}`} onClick={(event) => {
+              // The button is about to go, and the keys with it.
+              event.currentTarget.closest<HTMLElement>('[role=dialog]')?.focus();
+              app.edit(`removing the kind “${kind}”`, (night) => dropKind(night, kind));
+            }}>
               {kind} ✕
             </button>
           ) : (

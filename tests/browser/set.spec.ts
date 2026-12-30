@@ -146,3 +146,33 @@ test('a part being picked is still there after a reload', async ({ page }) => {
   await button(page, /^Long night/).click();
   await expect.poll(() => at(page, 'Start of the part')).toBe(from);
 });
+
+test('an older version kept for the set doesn’t replace a newer one', async ({ page }) => {
+  await pick(page, 200, 400);
+  await page.getByLabel('Call it').fill('Good bit');
+  await button(page, 'Save to catalog').click();
+  await button(page, 'Undo').click();
+  await expect(button(page, 'Save the changes')).toBeVisible();
+  await button(page, 'Back').click();
+  await button(page, 'Open Good bit').click();
+  await page.getByLabel('Call it').fill('Better bit');
+  // One song still, however far the start is moved.
+  for (let i = 0; i < 4; i++) await slider(page, 'Start of the part').press('ArrowLeft');
+  await expect(page.getByText('Uncut is fine too')).toBeVisible();
+  await button(page, 'Save the changes').click();
+  await button(page, 'Back').click();
+  await button(page, /^Long night/).click();
+  await expect(page.getByLabel('Call it')).toHaveValue('Better bit');
+});
+
+test('Escape closes only the box in front, wherever was clicked in it', async ({ page }) => {
+  await pick(page, 60, 300);
+  await button(page, 'Paste a track list').click();
+  const box = page.getByRole('dialog', { name: 'Track list' });
+  await box.getByRole('heading').click();
+  await page.keyboard.press('Escape');
+  await expect(box).toBeHidden();
+  await expect(lane(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(catalog(page)).toBeVisible();
+});

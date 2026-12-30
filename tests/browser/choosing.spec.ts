@@ -71,11 +71,24 @@ test('swaps a song for something calmer or bigger, while the music plays', async
   await expect(catalog(page)).toBeVisible();
 });
 
+test('the swap panel stays closed once its song is gone', async ({ page }) => {
+  await offered(page, 'Bravo').dblclick({ position: { x: 40, y: 10 } });
+  await button(page, 'Swap Bravo').click();
+  await button(page, 'Take out Bravo').click();
+  await expect(catalog(page)).toBeVisible();
+  await button(page, /Undo/).click();
+  await expect.poll(() => titles(page)).toEqual(['Bravo']);
+  await expect(catalog(page)).toBeVisible();
+});
+
 test('the list of kinds can be changed', async ({ page }) => {
+  await catalog(page).locator('.filters').getByRole('button', { name: 'Bollywood' }).click();
   await offered(page, 'Alpha').getByRole('button', { name: /^Tags/ }).click();
   await button(page, 'edit the list').click();
   await button(page, 'Remove the kind Bollywood').click();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect.poll(() => shown(page)).toHaveLength(4);
   await expect(offered(page, 'Alpha')).not.toContainText('Bollywood');
   await expect(catalog(page).locator('.filters')).not.toContainText('Bollywood');
   await button(page, /Undo/).click();

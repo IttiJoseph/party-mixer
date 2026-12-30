@@ -1,15 +1,13 @@
 # Party Mixer
 
 A simple tool for mixing music at a house party, for hosts who are not DJs.
-Pick your songs, choose how each one leads into the next, and go back to your
-guests. It runs in desktop Chrome, and your songs stay on your computer.
+Line up your songs and the best parts of the DJ sets you've downloaded, choose how each
+one leads into the next, and go back to your guests. It runs in desktop Chrome, and your
+music stays on your computer.
 
-**Status:** early development. The first version, now built, is a test page: choose
-two songs, pick where and how one leads into the other, and listen.
-See the [roadmap](docs/roadmap.md) for what's next and how to help.
-
-**Try it:** <https://ittijoseph.github.io/party-mixer/> in Chrome on a computer.
-Choose two songs of your own; they aren't uploaded.
+**Status:** the party app is built and works with real files, but it hasn't been used at
+a party yet, and how the change-overs sound still has to be judged by ear. See the
+[roadmap](docs/roadmap.md) for what's next.
 
 ## Running it
 
@@ -20,9 +18,24 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints in Chrome.
+Then open the address it prints in Chrome, press **Choose a music folder**, and add as
+many folders as you like. Nothing is uploaded or changed in them. Chrome may ask to
+allow the folders again the next time you open the page.
 
-To have songs at hand, put them in `songs/`. They are never uploaded.
+## Using it
+
+- **Left: what's playing and what's next. Right: your catalog.** Drag a song to the left,
+  between two others to add it or onto one to replace it. Drag it back to take it out.
+  Everything can be undone, and nothing you change stops the music.
+- **Pick part of a set:** click a long file, drag across it, and save the part or add it to
+  the queue. Cut it into songs by pressing C while it plays, by pasting a track list, or
+  with a notes file that lies next to the music.
+- **Change-overs** are chosen for you. Click the blue pill between two songs to move the
+  place where they meet, line up the beats, listen, or pick another style.
+- **Search** in plain words, such as "more mellow", "hip hop" or half a name.
+- **⇄** on a song offers something calmer, much the same, or bigger in its place.
+- Your line-up, tags and place in the night are kept in the browser. **Line-ups** can also
+  save them to a file.
 
 Other commands:
 
@@ -34,9 +47,13 @@ Other commands:
 
 | Folder | What's in it |
 |---|---|
+| `src/ui/` | The party app's screens |
+| `src/night/` | The rules: the queue, parts of sets, tags, search, suggestions and track lists |
+| `src/player/` | Playing the queue without a break, change-overs and previews |
+| `src/media/`, `src/library/` | Reading big files piece by piece, folders and saved work |
 | `src/audio/` | Matching tempos, preparing songs and playing transitions |
 | `src/analysis/` | Finding a song's tempo, beats, bars, phrases and loudness |
-| `src/pages/` | The two pages: `transition/` (the main one) and `long-test/` (30-minute test). `bar-check/` is a listening check for development |
+| `src/pages/` | Pages for trying things out: `transition/` (two songs, at `/transition.html`), `long-test/` (30-minute test) and `bar-check/` (a listening check) |
 | `src/vendor/` | The library that changes tempo without changing pitch |
 | `tests/` | `unit/` for calculations, `browser/` for sound and pages in Chrome |
 | `docs/` | [Roadmap](docs/roadmap.md), [design](docs/design.md), [listening results](docs/sound-test-results.md), [jump point tests](docs/jump-points.md) and mockups |

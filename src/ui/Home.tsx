@@ -60,6 +60,17 @@ export function Home({ app }: { app: App }) {
     return () => document.removeEventListener('keydown', keyDown);
   }, []);
 
+  const steps = app.steps();
+  // It closes by itself once the two are no longer next to each other.
+  const at = pair ? steps.findIndex(({ row }) => row.key === pair[1]) : -1;
+  const isNext = at > 0 && steps[at - 1].row.key === pair![0] && steps[at].row !== app.coming && steps[at].join !== 'recorded';
+  const swapped = app.night.queue.find(({ key }) => key === swapping);
+  // And it stays closed, should they come together again.
+  useEffect(() => {
+    if (pair && !isNext) setPair(undefined);
+    if (swapping && !swapped) setSwapping(undefined);
+  });
+
   if (app.isStuck) {
     return (
       <main class="welcome">
@@ -71,7 +82,6 @@ export function Home({ app }: { app: App }) {
   }
   if (!app.isLoaded) return null;
   const { library } = app;
-  const steps = app.steps();
   const seconds = app.secondsLeft(steps);
 
   if (library.files.size === 0 && library.folders.length === 0) {
@@ -90,15 +100,12 @@ export function Home({ app }: { app: App }) {
   if (set) {
     return (
       <>
+        <Locked app={app} />
         <SetView key={set.id} app={app} entry={set} openTags={setTags} close={() => setSet(undefined)} />
         {tags && <TagMenu app={app} menu={tags} onClose={() => setTags(undefined)} />}
       </>
     );
   }
-  // It closes by itself once the two are no longer next to each other.
-  const at = pair ? steps.findIndex(({ row }) => row.key === pair[1]) : -1;
-  const isNext = at > 0 && steps[at - 1].row.key === pair![0] && steps[at].row !== app.coming && steps[at].join !== 'recorded';
-  const swapped = app.night.queue.find(({ key }) => key === swapping);
   const clicked = selected.size === 1 ? app.night.queue.find(({ key }) => selected.has(key)) : undefined;
   const showRow = (key: string) => {
     select(new Set([key]));
@@ -107,12 +114,7 @@ export function Home({ app }: { app: App }) {
   return (
     <>
       <Header app={app} seconds={seconds} />
-      {library.locked && (
-        <div class="banner">
-          <span>Welcome back. The browser needs a click before it opens your music folders again.</span>
-          <button type="button" class="main" onClick={() => app.unlock()}>Open my music</button>
-        </div>
-      )}
+      <Locked app={app} />
       <main class="split">
         <div class="left">
           <NowPlaying app={app} steps={steps} />
@@ -129,5 +131,15 @@ export function Home({ app }: { app: App }) {
       {tags && <TagMenu app={app} menu={tags} onClose={() => setTags(undefined)} />}
       {isNext && <JoinBox key={pair!.join()} app={app} a={steps[at - 1].row} b={steps[at].row} close={() => setPair(undefined)} />}
     </>
+  );
+}
+
+function Locked({ app }: { app: App }) {
+  if (!app.library.locked) return null;
+  return (
+    <div class="banner">
+      <span>Welcome back. The browser needs a click before it opens your music folders again.</span>
+      <button type="button" class="main" onClick={() => app.unlock()}>Open my music</button>
+    </div>
   );
 }

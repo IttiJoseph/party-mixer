@@ -718,6 +718,10 @@ button.tags {
   padding: 2px;
 }
 
+.banner + .set-view {
+  grid-row: 3 / -1;
+}
+
 .set-view header {
   padding: 0;
 }

@@ -27,11 +27,13 @@ export function Catalog({ app, hidden, after, openTags, openSet }: Props) {
   const [suggests, setSuggests] = useState(true);
   const [search, setSearch] = useState('');
   const [size, setSize] = useState<Size>();
-  const [kind, setKind] = useState<string>();
+  const [chosenKind, setKind] = useState<string>();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [removing, setRemoving] = useState(false);
   const anchor = useRef<string>(undefined);
   const { library, night } = app;
+  // It may have been taken off the list since.
+  const kind = night.kinds.find((name) => name === chosenKind);
 
   const all = app.catalog;
   const sets = all.filter(isSet);
@@ -44,7 +46,7 @@ export function Catalog({ app, hidden, after, openTags, openSet }: Props) {
   const best =
     from && suggests && !search.trim()
       ? fitting
-          .filter(({ entry: { songs: [song] } }) => !near.includes(`${song.file}@${song.start}`) && !app.hasPlayed(song))
+          .filter(({ entry: { songs: [song] } }) => !near.includes(`${song.file}@${song.start}`) && !app.hasPlayed(song) && !app.problemOf(song))
           .map((song) => ({ song, ...goesAfter(from, song) }))
           .filter(({ why }) => why.length > 0)
           .sort((a, b) => b.score - a.score)
@@ -67,6 +69,7 @@ export function Catalog({ app, hidden, after, openTags, openSet }: Props) {
     const { id, title, songs: pieces } = entry;
     const { size: big, guessed, kind: sort } = app.look(entry);
     const part = night.parts.some((other) => other.id === id);
+    const problem = app.problemOf(pieces[0]);
     const length = pieces.reduce((sum, song) => sum + lengthOf(song), 0);
     return (
       <div
@@ -91,6 +94,7 @@ export function Catalog({ app, hidden, after, openTags, openSet }: Props) {
           {title}
           {reasons.has(id) && <span class="why">{reasons.get(id)}</span>}
         </span>
+        {problem && <span class="problem">{problem}</span>}
         <TagChips
           size={big}
           guessed={guessed}
@@ -145,7 +149,7 @@ export function Catalog({ app, hidden, after, openTags, openSet }: Props) {
         <button type="button" onClick={() => app.addFolder()}>+ Folder</button>
         <button type="button" onClick={() => app.addFiles()}>+ Files</button>
       </div>
-      <input type="search" class="search" placeholder="Try “more mellow”, “hip hop”, or a name" aria-label="Search your songs" value={search} onInput={(event) => setSearch(event.currentTarget.value)} />
+      <input type="search" class="search" placeholder="Try “more mellow”, “hip hop”, or a name" aria-label="Search your songs" maxLength={200} value={search} onInput={(event) => setSearch(event.currentTarget.value)} />
       {meant && <p class="soft">Showing {meant}</p>}
       {after && !search.trim() && (
         <div class="line">

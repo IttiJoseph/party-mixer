@@ -24,6 +24,11 @@ describe('reading track lists', () => {
     expect(read('0:00 One\n4:00 Two\n1:30 a note\n8:00 Three').map(([at]) => at)).toEqual([0, 240, 480]);
   });
 
+  it('isn’t thrown by one time that is far too late', () => {
+    expect(read('Night set (1:58:20)\n0:00 A\n3:20 B\n7:10 C').map(([, title]) => title)).toEqual(['A', 'B', 'C']);
+    expect(read('0:00 A\n3:20 B\n70:10 C\n9:30 D\n12:00 E').map(([, title]) => title)).toEqual(['A', 'B', 'D', 'E']);
+  });
+
   it('reads cue sheets', () => {
     const cue = 'TITLE "The set"\nFILE "set.mp3" MP3\n  TRACK 01 AUDIO\n    TITLE "One"\n    PERFORMER "Someone"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    TITLE "Two"\n    INDEX 00 04:00:00\n    INDEX 01 04:05:00\n';
     expect(read(cue)).toEqual([[0, 'Someone - One'], [245, 'Two']]);

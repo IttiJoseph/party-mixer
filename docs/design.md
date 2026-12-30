@@ -1,9 +1,35 @@
 # Party Mixer: design
 
 Date: 2026-12-29
-Status: approved 2026-12-29
+Status: approved 2026-12-29. **Partly replaced on 2026-12-30** by the next section.
 
 Items marked **(my call)** were chosen by Claude and not explicitly discussed. Everything else was agreed in conversation.
+
+## What changed when the party app was built
+
+Where the rest of this document says something else, this section wins.
+
+| Before | Now |
+|---|---|
+| One stacked screen, the Setlist, with the music below it | Split screen: now playing and Up next on the left, the catalog on the right |
+| A set stays one item and is never split | The host picks parts of a set and may cut them into songs. The songs move as one until they're pulled apart, and one can be dropped. Where a set's own songs still follow each other, it plays as recorded |
+| Tempos, keys and bar numbers on screen | None. The app says "speed fits", "a new part starts here" or "not sure this will sound clean, have a listen" |
+| Keys are detected | They aren't, and nothing claims they are |
+| Five styles; Auto falls back to a short blend | Six, with Crossfade added, in which both songs keep their own speed. Auto blends if the speeds fit and it's sure where bars start, echoes out if the speeds don't fit, and otherwise crossfades |
+| Lengths of 1 to 16 bars | Short, Medium, Long |
+| Live beat controls during a change-over | Not built. Beats are lined up beforehand, in the change-over pop-up |
+| Leave and start points are remembered per song | Choices are remembered per pair of songs |
+| Saved in `party-mixer.json` in the music folder | Saved in the browser. Line-ups can be saved to a file and opened again. The music folder is only read |
+| A change-over locks one bar ahead | Four seconds ahead |
+
+New: at most two tags per song (how big it feels, guessed from its sound, and its kind),
+search in plain words, suggestions for what goes next and for swaps, and a row of bars
+that shows the shape of the night.
+
+**How it plays.** Files are read piece by piece, so an hour-long video never has to fit in
+memory. Each song is decoded in one go from start to end, because decoding a file twice
+gives slightly different sound. Sound is put on the audio clock well ahead of time, so a
+busy screen can't hold it up.
 
 ## What this is and why
 
