@@ -47,6 +47,8 @@ export class Voice {
   steadyFrom = 0;
   /** How many pieces came too late to be heard in full. */
   late = 0;
+  /** When it is first heard. */
+  startsAt = 0;
   /** Set if the file could not be read any further. */
   failed = false;
   private readonly sources = new Set<AudioBufferSourceNode>();
@@ -73,6 +75,7 @@ export class Voice {
 
   /** Starts at a time on the audio clock, at the song's own speed. */
   play(at: number, { stream, first, from }: Lead): void {
+    this.startsAt = at;
     const volume = new GainNode(this.ctx);
     volume.connect(this.strip.input);
     this.straight = { at: onSample(at), from, volume, stream };
@@ -81,6 +84,7 @@ export class Voice {
 
   /** Starts with audio prepared at a changing speed, which was made from the file from `from` on, and goes on with the file. */
   playPrepared(at: number, { audio, joinOffset }: Prepared, from: number, curve: Curve, joins: boolean): void {
+    this.startsAt = at;
     const source = new AudioBufferSourceNode(this.ctx, { buffer: audio });
     const volume = new GainNode(this.ctx);
     source.connect(volume).connect(this.strip.input);
@@ -97,6 +101,11 @@ export class Voice {
     source.stop(until + JOIN_FADE);
     const sample = Math.round((from + positionAt(curve, until - at) + joinOffset) * RATE);
     this.straight = { at: until, from: sample / RATE, volume: rest };
+  }
+
+  /** When it stops, as far as is known. */
+  get endsAt(): number {
+    return this.stopAt;
   }
 
   /** How far into the file its sound has been fetched. */

@@ -1,10 +1,12 @@
 /** The main screen: what's up next on the left, everything there is to choose from on the right. */
-import { useEffect, useReducer, useState } from 'preact/hooks';
+import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import type { App } from '../app';
+import type { Entry } from '../night/night';
 import { Catalog } from './Catalog';
 import { Header } from './Header';
 import { NowPlaying } from './NowPlaying';
 import { Queue } from './Queue';
+import { SetView } from './SetView';
 import { Shape } from './Shape';
 import { TagMenu, type TagMenuAt } from './bits';
 import { count } from './words';
@@ -37,10 +39,13 @@ export function Home({ app }: { app: App }) {
   useApp(app);
   const [selected, select] = useState<ReadonlySet<string>>(new Set());
   const [tags, setTags] = useState<TagMenuAt>();
+  const [set, setSet] = useState<Entry>();
+  const isSetOpen = useRef(false);
+  isSetOpen.current = set !== undefined;
 
   useEffect(() => {
     const keyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key === 'z' && !event.shiftKey && !(event.target as Element).closest('input, textarea')) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'z' && !event.shiftKey && !isSetOpen.current && !(event.target as Element).closest('input, textarea')) {
         event.preventDefault();
         app.undo();
       }
@@ -67,6 +72,14 @@ export function Home({ app }: { app: App }) {
       </main>
     );
   }
+  if (set) {
+    return (
+      <>
+        <SetView key={set.id} app={app} entry={set} openTags={setTags} close={() => setSet(undefined)} />
+        {tags && <TagMenu app={app} menu={tags} onClose={() => setTags(undefined)} />}
+      </>
+    );
+  }
   const showRow = (key: string) => {
     select(new Set([key]));
     document.querySelector(`[data-row="${key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -87,7 +100,7 @@ export function Home({ app }: { app: App }) {
             <Shape app={app} steps={steps} seconds={seconds} pick={showRow} />
           </Queue>
         </div>
-        <Catalog app={app} openTags={setTags} openSet={() => {}} />
+        <Catalog app={app} openTags={setTags} openSet={(id) => setSet(app.catalog.find((entry) => entry.id === id))} />
       </main>
       <p class="message" role="status">
         {app.message || (library.left > 0 ? `Listening to ${count(library.left, 'file')} to find their beats. You can carry on.` : '')}

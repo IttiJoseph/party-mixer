@@ -6,6 +6,8 @@ import { EMPTY, choiceFor, load, played, type Entry, type Night, type Row, type 
 import { guessSize } from './night/size';
 import { planJoin } from './player/join';
 import { Live } from './player/live';
+import { Preview } from './player/preview';
+import type { Draft } from './night/pieces';
 import { Outline, type Step } from './player/outline';
 
 export interface LineUp extends Pick<Night, 'queue' | 'blocks' | 'choices'> {
@@ -30,6 +32,10 @@ export class App {
   lineUps: LineUp[] = [];
   /** Whether what was saved is back. Nothing can be edited before that. */
   isLoaded = false;
+  /** Parts of sets that were being picked but not saved, by file. */
+  readonly drafts = new Map<string, Draft>();
+  /** For trying things out while nothing is playing. */
+  readonly preview = new Preview(this.library.media, () => this.changed());
   /** Something to tell the host, until it is dismissed or replaced. */
   message = '';
   private history: History = { night: EMPTY, past: [] };
@@ -72,14 +78,16 @@ export class App {
   }
 
   async start(): Promise<void> {
-    const [night, lineUps, held] = await Promise.all([
+    const [night, lineUps, held, drafts] = await Promise.all([
       db.read<Night>('saved', 'night'),
       db.read<LineUp[]>('saved', 'lineups'),
       db.read<Held>('saved', 'position'),
+      db.read<[string, Draft][]>('saved', 'drafts'),
     ]);
     if (night) this.history = { night: { ...EMPTY, ...night }, past: [] };
     this.lineUps = lineUps ?? [];
     this.held = held;
+    for (const [file, draft] of drafts ?? []) this.drafts.set(file, draft);
     if (held) this.gone.add(held.row.key);
     await this.library.restore(() => {
       this.isLoaded = true;
@@ -141,6 +149,13 @@ export class App {
     return { size: same('size'), kind: same('kind') };
   }
 
+  /** Remembers a part being picked, so that it isn't lost by leaving or reloading. */
+  keepDraft(file: string, draft: Draft | undefined): void {
+    if (draft) this.drafts.set(file, draft);
+    else this.drafts.delete(file);
+    db.write('saved', 'drafts', [...this.drafts]).catch(console.error);
+  }
+
   saveLineUp(name: string): void {
     const { queue, blocks, choices } = this.night;
     const same = this.lineUps.find((lineUp) => lineUp.name === name);
@@ -200,6 +215,7 @@ export class App {
     if (this.starting) return;
     this.starting = true;
     this.message = '';
+    this.preview.stop();
     try {
       if (this.live.player?.on) return this.live.resume();
       if (this.library.locked) await this.unlock();

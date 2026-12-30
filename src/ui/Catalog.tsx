@@ -84,6 +84,9 @@ export function Catalog({ app, openTags, openSet }: Props) {
         />
         <span class="length">{pieces.length > 1 ? `${count(pieces.length, 'song')} · ${howLong(length)}` : clock(length)}</span>
         {part && (
+          <button type="button" class="small" title="Open, to change it" aria-label={`Open ${title}`} onClick={() => openSet(id)}>✂</button>
+        )}
+        {part && (
           <button type="button" class="small bare" title="Delete this saved part" aria-label={`Delete the saved part ${title}`} onClick={() => app.edit(`deleting ${title}`, (now) => deleteParts(now, [id]))}>✕</button>
         )}
       </div>
