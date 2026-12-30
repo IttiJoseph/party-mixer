@@ -166,3 +166,46 @@ test('a song added at the last moment still starts in time from a slow disk', as
   expect(on.map(({ row }) => row)).toEqual(['a', 'b']);
   expect(flaws!.silence).toBeLessThan(0.1);
 });
+
+test('moves ahead and back in the song that is on, without a click, and the change-over still comes as planned', async ({ page }) => {
+  const files = { a: { duration: 240, hz: 100 }, b: { duration: 240, hz: 80 } };
+  const queue = [{ file: 'a', start: 10, end: 80 }, { file: 'b', start: 30, end: 90 }];
+  const jumps = [{ at: 10, jump: 5 }, { at: 15, jump: -5 }, { at: 20, jump: -50 }, { at: 25, jump: 5 }, { at: 25, jump: 5 }, { at: 25, jump: 5 }];
+  const { heard, log, flaws, late } = await play(page, { files, queue, seconds: 80, acts: jumps }, [0.2, 79]);
+  const at = (seconds: number) => heard[Math.round(seconds * 4) - 1];
+  // It started at 10 in its file.
+  expect(at(9)).toBeCloseTo(19, 0);
+  expect(at(12)).toBeCloseTo(27, 0);
+  expect(at(17)).toBeCloseTo(27, 0);
+  // No further back than where it was picked to start.
+  expect(at(22)).toBeCloseTo(12, 0);
+  // Presses in quick succession add up.
+  expect(at(27)).toBeCloseTo(32, 0);
+  expect(log).toHaveLength(1);
+  expect(log[0].leave).toBeCloseTo(72, 1);
+  expect(flaws!.silence).toBeLessThan(0.03);
+  expect(flaws!.jump).toBeLessThan(5 * SMOOTH);
+  expect(late).toBe(0);
+});
+
+test('moving ahead stops short of the change-over, and does nothing during it', async ({ page }) => {
+  const files = { a: { duration: 240, hz: 100 }, b: { duration: 240, hz: 80 } };
+  const queue = [{ file: 'a', start: 0, end: 60 }, { file: 'b', start: 0, end: 60 }];
+  const presses = [...Array.from({ length: 14 }, (_, i) => ({ at: 5 + i / 4, jump: 5 })), { at: 14, jump: -5 }];
+  const { heard, log, on, flaws } = await play(page, { files, queue, seconds: 40, acts: presses, pace: 20 }, [0.2, 39]);
+  expect(heard[8.5 * 4]).toBeGreaterThan(44);
+  expect(heard[8.5 * 4]).toBeLessThan(48);
+  expect(log).toHaveLength(1);
+  expect(log[0].leave).toBeCloseTo(52, 1);
+  expect(on.map(({ row }) => row)).toEqual(['a', 'b']);
+  expect(flaws!.silence).toBeLessThan(0.03);
+});
+
+test('moving right after a change-over leaves the song before behind', async ({ page }) => {
+  const files = { a: { duration: 240, hz: 100, known: true, grid: 120 }, b: { duration: 240, hz: 80, known: true, grid: 124 } };
+  const { on, heard, flaws, failed } = await play(page, { files, queue: [{ file: 'a', start: 0, end: 60 }, { file: 'b', start: 0, end: 200 }], seconds: 80, acts: [{ at: 54, jump: 5 }, { at: 56, jump: -5 }] }, [0.2, 79]);
+  expect(on.map(({ row }) => row)).toEqual(['a', 'b']);
+  expect(failed).toEqual([]);
+  expect(heard.at(-1)).toBeGreaterThan(20);
+  expect(flaws!.silence).toBeLessThan(0.03);
+});

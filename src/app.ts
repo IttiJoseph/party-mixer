@@ -8,6 +8,7 @@ import { energyOf, guessSize } from './night/size';
 import type { Traits } from './night/suggest';
 import { planJoin, type Join } from './player/join';
 import { Live } from './player/live';
+import { jumpFrom } from './player/player';
 import { Preview, type Heard } from './player/preview';
 import type { Draft } from './night/pieces';
 import { Outline, type Step } from './player/outline';
@@ -273,6 +274,18 @@ export class App {
     this.noteDown(true);
   }
 
+  /** Moves some seconds ahead in the song that is on, or back if there is a minus before them. */
+  async jump(seconds: number): Promise<void> {
+    const { player } = this.live;
+    if (player?.on) await player.jump(seconds);
+    else if (this.held) {
+      const { row, position } = this.held;
+      this.held = { row, position: jumpFrom(position, seconds, row.start, row.start + this.steps()[0].seconds) };
+      this.changed();
+    }
+    this.noteDown(true);
+  }
+
   private firstPlayable(): Row | undefined {
     return this.night.queue.find((row) => !this.problemOf(row));
   }
@@ -282,7 +295,7 @@ export class App {
     if (!now && this.live.isOn && Date.now() - this.noted < NOTE_EVERY_MS) return;
     this.noted = Date.now();
     const { player } = this.live;
-    const held: Held | undefined = player?.on && { row: player.on, position: player.position };
+    const held = player?.on ? { row: player.on, position: player.position } : this.held;
     // During a change-over, the song coming in is what to go on with.
     const saved = player?.coming ? { row: player.coming, position: player.coming.start } : held;
     db.write('saved', 'position', saved).catch(console.error);

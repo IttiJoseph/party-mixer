@@ -73,3 +73,36 @@ test('a file that can’t be read for a moment gets another chance', async ({ pa
   await expect(queued(page, 'Charlie')).toContainText('can’t play this file');
   await expect(queued(page, 'Charlie')).not.toContainText('can’t play this file', { timeout: 15_000 });
 });
+
+test('the arrows move 5 seconds ahead and back, playing or paused, and after a reload', async ({ page }) => {
+  const played = async () => Number(/0:(\d\d) played/.exec((await now(page).locator('.times').textContent())!)?.[1]);
+  await expect.poll(played).toBeGreaterThan(1);
+  await button(page, 'Pause').click();
+  const start = await played();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(played).toBe(start + 5);
+  await button(page, 'Ahead 5 seconds').click();
+  await expect.poll(played).toBe(start + 10);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(played).toBe(start + 5);
+  // While typing, they belong to the text.
+  await page.getByPlaceholder(/more mellow/).fill('br');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(300);
+  expect(await played()).toBe(start + 5);
+  await page.reload();
+  await listened(page);
+  await expect.poll(played).toBe(start + 5);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(played).toBe(start + 10);
+  await button(page, 'Carry on').click();
+  await expect.poll(played).toBeGreaterThan(start + 10);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(played).toBeLessThan(start + 10);
+  await button(page, 'Back 5 seconds').click();
+  await button(page, 'Back 5 seconds').click();
+  await button(page, 'Back 5 seconds').click();
+  await button(page, 'Back 5 seconds').click();
+  await expect.poll(played).toBeLessThan(4);
+  await expect(now(page).locator('.now-title')).toHaveText('Alpha');
+});

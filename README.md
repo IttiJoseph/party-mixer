@@ -27,6 +27,8 @@ allow the folders again the next time you open the page.
 - **Left: what's playing and what's next. Right: your catalog.** Drag a song to the left,
   between two others to add it or onto one to replace it. Drag it back to take it out.
   Everything can be undone, and nothing you change stops the music.
+- **← and →** move the song that is on 5 seconds back or ahead. So do the small arrows beside
+  its progress bar.
 - **Pick part of a set:** click a long file, drag across it, and save the part or add it to
   the queue. Cut it into songs by pressing C while it plays, by pasting a track list, or
   with a notes file that lies next to the music.

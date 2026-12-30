@@ -632,7 +632,7 @@ button.tags {
   display: grid;
   align-content: center;
   /* As high as with a song in it, or everything below would jump when the music starts. */
-  min-height: 146px;
+  min-height: 165px;
   gap: 8px;
   padding: 13px 17px;
   border-radius: 13px;
@@ -671,6 +671,7 @@ button.tags {
 }
 
 .track {
+  flex: 1;
   height: 9px;
   border-radius: 6px;
   background: #4a5a55;

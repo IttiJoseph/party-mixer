@@ -5,7 +5,7 @@ import type { Entry } from '../night/night';
 import { Catalog } from './Catalog';
 import { Header } from './Header';
 import { JoinBox } from './JoinBox';
-import { NowPlaying } from './NowPlaying';
+import { JUMP, NowPlaying } from './NowPlaying';
 import { Queue } from './Queue';
 import { SetView } from './SetView';
 import { Shape } from './Shape';
@@ -55,6 +55,13 @@ export function Home({ app }: { app: App }) {
         event.preventDefault();
         app.undo();
       }
+      const by = { ArrowLeft: -JUMP, ArrowRight: JUMP }[event.key];
+      if (!by || !app.playing || isSetOpen.current || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      // In a text box the arrows move along the text, and a box that is open has its own use for them.
+      if ((event.target as Element).closest('input, textarea') || document.querySelector('[role=dialog]')) return;
+      event.preventDefault();
+      // One press is one move: holding the key down would race through the song.
+      if (!event.repeat) void app.jump(by);
     };
     document.addEventListener('keydown', keyDown);
     return () => document.removeEventListener('keydown', keyDown);

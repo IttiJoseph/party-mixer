@@ -183,6 +183,13 @@ export class Voice {
     for (const source of this.sources) source.stop(at);
   }
 
+  /** Stops the sound without a click, unless it stops before that anyway. */
+  fadeOut(from: number, to: number): void {
+    if (this.stopAt <= from) return;
+    this.strip.fade(from, to);
+    if (to < this.stopAt) this.stop(to);
+  }
+
   /** Lets go of everything. To be called once it has stopped. */
   release(): void {
     this.stopAt = Math.min(this.stopAt, 0);

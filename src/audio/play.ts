@@ -60,6 +60,8 @@ export class Strip {
   readonly bass: BiquadFilterNode;
   readonly thin: BiquadFilterNode;
   readonly open: BiquadFilterNode;
+  /** Apart from the volume, so that a song can be faded out in the middle of a change-over. */
+  private readonly end: GainNode;
 
   constructor(
     ctx: BaseAudioContext,
@@ -70,15 +72,22 @@ export class Strip {
     this.bass = new BiquadFilterNode(ctx, { type: 'lowshelf', frequency: BASS_EDGE });
     this.thin = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 0 });
     this.open = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: ctx.sampleRate / 2 });
-    this.input.connect(this.bass).connect(this.thin).connect(this.open).connect(out);
+    this.end = new GainNode(ctx);
+    this.input.connect(this.bass).connect(this.thin).connect(this.open).connect(this.end).connect(out);
   }
 
   get volume(): AudioParam {
     return this.input.gain;
   }
 
+  /** Fades out what is heard between two moments. */
+  fade(from: number, to: number): void {
+    this.end.gain.setValueAtTime(1, from);
+    this.end.gain.linearRampToValueAtTime(0, to);
+  }
+
   release(): void {
-    for (const node of [this.input, this.bass, this.thin, this.open]) node.disconnect();
+    for (const node of [this.input, this.bass, this.thin, this.open, this.end]) node.disconnect();
   }
 }
 

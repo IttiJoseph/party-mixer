@@ -11,7 +11,8 @@ async function drag(page: Page, from: Locator, to: Locator, share = 0.5): Promis
   await from.hover({ position: { x: 40, y: 10 } });
   await page.mouse.down();
   await page.mouse.move(box.x + 60, box.y + box.height * share, { steps: 5 });
-  await page.mouse.move(box.x + 61, box.y + box.height * share);
+  // A real mouse keeps telling where it is, also once the queue has made room for the song.
+  for (const by of [61, 62, 61]) await page.mouse.move(box.x + by, box.y + box.height * share);
   await page.mouse.up();
 }
 

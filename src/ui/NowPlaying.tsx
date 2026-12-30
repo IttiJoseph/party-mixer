@@ -1,9 +1,13 @@
 /** The dark card with the song that is on. */
 import { useEffect, useReducer } from 'preact/hooks';
 import type { App } from '../app';
+import { BEFORE_NEXT } from '../player/player';
 import type { Step } from '../player/outline';
 import { TagChips } from './bits';
 import { STYLES, clock } from './words';
+
+/** How many seconds the arrows move by. */
+export const JUMP = 5;
 
 export function NowPlaying({ app, steps }: { app: App; steps: Step[] }) {
   const [, redraw] = useReducer((n: number, _: void) => n + 1, 0);
@@ -55,8 +59,12 @@ export function NowPlaying({ app, steps }: { app: App; steps: Step[] }) {
         <span class="now-title" title={row.title}>{row.title}</span>
         <TagChips size={size} guessed={guessed} kind={row.kind} />
       </div>
-      <div class="track" role="progressbar" aria-label="How far through" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * share)}>
-        <div style={{ width: `${100 * share}%` }} />
+      <div class="now-line">
+        <button type="button" class="small" disabled={Boolean(app.coming)} aria-label="Back 5 seconds" title="Back 5 seconds, or press ←" onClick={() => app.jump(-JUMP)}>◀ {JUMP}s</button>
+        <div class="track" role="progressbar" aria-label="How far through" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * share)}>
+          <div style={{ width: `${100 * share}%` }} />
+        </div>
+        <button type="button" class="small" disabled={Boolean(app.coming) || left <= BEFORE_NEXT} aria-label="Ahead 5 seconds" title="Ahead 5 seconds, or press →" onClick={() => app.jump(JUMP)}>{JUMP}s ▶</button>
       </div>
       <div class="now-line">
         <span class="times">
