@@ -26,6 +26,10 @@ const ROOM = 12;
 const EXTRA = 5;
 /** A picked part with nothing after it fades out this quickly. */
 const FADE_OUT = 3;
+/** Moving ahead in a song goes no closer than this to where the next one comes in, so that it still does so as planned. */
+export const BEFORE_NEXT = LOCK + 2;
+/** Starting in the middle of a song, or leaving it there, takes this long, or it would click. */
+const SOFTEN = 0.02;
 /** After this many tries that weren't ready in time, the simplest change-over will do. */
 const TRIES = 2;
 /** Seconds read around a stretch that is prepared at another speed. */
@@ -80,6 +84,10 @@ const onSample = (time: number) => Math.round(time * RATE) / RATE;
 const isReady = (made?: Made) => Boolean(made?.lead ?? made?.prepared);
 const isFor = ({ row }: Made, { key, file, start }: Row) => row.key === key && row.file === file && row.start === start;
 
+/** Where moving some seconds ahead or back from a moment ends up, in a song that is left at `end`. */
+export const jumpFrom = (from: number, seconds: number, start: number, end: number): number =>
+  seconds > 0 ? Math.max(from, Math.min(from + seconds, end - BEFORE_NEXT)) : Math.min(from, Math.max(from + seconds, start));
+
 export class Player {
   /** The song that is on, and the one taking over from it once that can't be changed any more. */
   on?: Row;
@@ -101,6 +109,8 @@ export class Player {
   /** When the music stops, once that is certain. */
   private ending?: number;
   private starting = 0;
+  /** Where in the song that is on it is about to move to. */
+  private jumping?: { to: number };
 
   constructor(
     private readonly ctx: BaseAudioContext,
@@ -140,7 +150,7 @@ export class Player {
       release();
       voice.release();
     }
-    this.voice = this.heard = this.on = this.coming = this.ending = undefined;
+    this.voice = this.heard = this.on = this.coming = this.ending = this.jumping = undefined;
     this.forget();
   }
 
@@ -150,6 +160,44 @@ export class Player {
     this.soon = true;
     this.tries = 0;
     this.tick();
+  }
+
+  /**
+   * Moves some seconds ahead in the song that is on, or back if there is a minus before them. It stays within
+   * the song, and does nothing while the next one is taking over.
+   */
+  async jump(seconds: number): Promise<void> {
+    const { on } = this;
+    if (!on || !this.voice || this.coming) return;
+    // Pressing again before it has moved adds up.
+    const from = this.jumping?.to ?? this.position;
+    const to = jumpFrom(from, seconds, on.start, this.position + this.left);
+    if (to === from) return;
+    const jump = (this.jumping = { to });
+    let lead: Lead | undefined;
+    try {
+      lead = await fetchLead(this.sounds, on.file, to);
+    } catch (error) {
+      // It just plays on.
+      console.error(error);
+    }
+    const isLatest = this.jumping === jump;
+    if (isLatest) this.jumping = undefined;
+    if (!lead) return;
+    if (!isLatest || this.coming) return lead.stream.close();
+
+    const at = onSample(this.ctx.currentTime + 0.05);
+    const old = this.voice;
+    for (const { voice } of this.leaving) voice.fadeOut(at, at + SOFTEN);
+    old.fadeOut(at, at + SOFTEN);
+    this.leaving.push({ voice: old, until: at + SOFTEN, release() {} });
+    this.ending = undefined;
+    this.startPlain(on, lead, at);
+    this.heard = this.voice;
+    // The next song comes in at another time now. What has been made for it can stay.
+    this.next = undefined;
+    this.tick();
+    this.host.changed();
   }
 
   get isSkipping(): boolean {
@@ -333,7 +381,7 @@ export class Player {
     // From the middle of a song, a sudden start would click.
     this.voice.strip.volume.value = 0;
     this.voice.strip.volume.setValueAtTime(0, at);
-    this.voice.strip.volume.linearRampToValueAtTime(gain, at + 0.02);
+    this.voice.strip.volume.linearRampToValueAtTime(gain, at + SOFTEN);
     this.voice.pump();
   }
 

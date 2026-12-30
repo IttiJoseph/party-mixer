@@ -114,7 +114,7 @@ interface Night {
   /** Milliseconds to wait at each quarter of a second of music, for what is being fetched. */
   pace?: number;
   /** What the host does, and when. */
-  acts?: { at: number; skip?: true; insert?: { file: string; start?: number; end?: number }; remove?: number; clear?: true }[];
+  acts?: { at: number; skip?: true; jump?: number; insert?: { file: string; start?: number; end?: number }; remove?: number; clear?: true }[];
 }
 
 const RATE = 48000;
@@ -199,6 +199,8 @@ async function playNight({ files, queue, seconds, acts = [], pace = 4 }: Night) 
   });
   let coming: Partial<Join> | undefined;
   const on: { at: number; row?: string }[] = [];
+  /** Where in its file the song that is on is, every quarter of a second. */
+  const heard: number[] = [];
 
   await player.start(rows.shift()!);
   isRunning = true;
@@ -206,6 +208,7 @@ async function playNight({ files, queue, seconds, acts = [], pace = 4 }: Night) 
     void context.suspend(at).then(async () => {
       for (const act of acts.filter((one) => Math.abs(one.at - at) < 0.01)) {
         if (act.skip) player.skip();
+        if (act.jump) void player.jump(act.jump);
         if (act.insert) rows = [rowOf(act.insert), ...rows];
         if (act.remove !== undefined) rows = rows.filter((_, i) => i !== act.remove);
         if (act.clear) rows = [];
@@ -214,12 +217,13 @@ async function playNight({ files, queue, seconds, acts = [], pace = 4 }: Night) 
       coming = typeof next === 'object' ? next : { style: next as never };
       player.tick();
       if (on.at(-1)?.row !== player.on?.title) on.push({ at, row: player.on?.title });
+      if (acts.length > 0) heard.push(player.position);
       // Real time passes for whatever is being fetched, a little of it for each moment of music.
       await new Promise((done) => setTimeout(done, pace));
       await context.resume();
     });
   }
-  return { audio: await context.startRendering(), log, on, failed, late: player.late, left: rows.map(({ title }) => title) };
+  return { audio: await context.startRendering(), log, on, heard, failed, late: player.late, left: rows.map(({ title }) => title) };
 }
 
 /** The longest silence and the sharpest jump between two moments. A clean tone has neither. */
