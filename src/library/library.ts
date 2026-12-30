@@ -60,8 +60,8 @@ export class Library {
     this.media = new Media((id) => this.open(id));
   }
 
-  /** Brings back what was known last time, and opens the folders if the browser lets it. */
-  async restore(): Promise<void> {
+  /** Brings back what was known last time, calls `known`, and opens the folders if the browser lets it. */
+  async restore(known: () => void): Promise<void> {
     const [files, folders, looks] = await Promise.all([
       db.read<FileInfo[]>('saved', 'files'),
       db.read<Folder[]>('saved', 'folders'),
@@ -72,7 +72,7 @@ export class Library {
     this.folders = folders ?? [];
     const allowed = await Promise.all(this.folders.map((folder) => folder.queryPermission({ mode: 'read' })));
     this.locked = allowed.some((state) => state !== 'granted');
-    this.changed();
+    known();
     if (!this.locked) await this.rescan();
   }
 

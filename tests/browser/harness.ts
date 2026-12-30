@@ -5,6 +5,11 @@ import { scheduleMix, type Style, type Track } from '../../src/audio/play';
 import { prepareIncoming, type Prepared } from '../../src/audio/prepare';
 import { Repeat } from '../../src/audio/repeat';
 import { Reader } from '../../src/media/reader';
+import type { Look } from '../../src/media/look';
+import type { Sounds } from '../../src/media/media';
+import { followsOn, type Choice, type Row, type Song } from '../../src/night/night';
+import { planJoin, type Join, type Now } from '../../src/player/join';
+import { Player } from '../../src/player/player';
 
 const CLICK_SECONDS = 0.03;
 const CLICK_DECAY = 0.006;
@@ -82,7 +87,143 @@ async function renderMix(
   return { audio: await context.startRendering(), mixAt, endsAt };
 }
 
-const helpers = { clicks, clickTimes, tone, peak, planMix, prepareIncoming, scheduleMix, renderMix, timeAt, Repeat, Reader };
+/** A file made up on the spot: `sound` gives its loudness at each moment. */
+interface MadeFile {
+  duration: number;
+  /** A steady tone, which shows every gap and jump. */
+  hz?: number;
+  /** Clicks at this speed, from time 0, which show whether beats are in step. */
+  bpm?: number;
+  /** Whether the app knows where its bars start. */
+  known?: boolean;
+  /** How long it takes to get at the sound, in milliseconds. */
+  slow?: number;
+  /** Reading fails from this moment on. */
+  breaks?: number;
+}
+
+interface Night {
+  files: Record<string, MadeFile>;
+  queue: { file: string; start?: number; end?: number; choice?: Choice }[];
+  seconds: number;
+  /** What the host does, and when. */
+  acts?: { at: number; skip?: true; insert?: { file: string; start?: number; end?: number }; remove?: number; clear?: true }[];
+}
+
+const RATE = 48000;
+
+function soundOf({ duration, hz = 0, bpm, breaks = Infinity }: MadeFile, from: number, to: number): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
+  if (to / RATE > breaks) throw new Error('This file is broken here');
+  const data = new Float32Array(to - from);
+  for (let i = 0; i < data.length; i++) {
+    const t = (from + i) / RATE;
+    if (t < 0 || t >= duration) continue;
+    if (bpm) {
+      const since = t % (60 / bpm);
+      if (since < CLICK_SECONDS) data[i] = 0.6 * Math.exp(-since / CLICK_DECAY) * Math.sin(2 * Math.PI * CLICK_HZ * since);
+    } else data[i] = 0.4 * Math.sin(2 * Math.PI * hz * t);
+  }
+  return [data, data.slice()];
+}
+
+/** Plays a made-up night with the app's own player, faster than it would sound. */
+async function playNight({ files, queue, seconds, acts = [] }: Night) {
+  const context = new OfflineAudioContext(2, seconds * RATE, RATE);
+  const wait = (file: MadeFile) => new Promise((done) => setTimeout(done, file.slow ?? 0));
+  const sounds: Sounds = {
+    read: async (name, from, to) => (await wait(files[name]), soundOf(files[name], from, to)),
+    stream: (name, from, size) => {
+      let at = from;
+      return { next: async () => (await wait(files[name]), (at += size), soundOf(files[name], at - size, at)), close() {} };
+    },
+  };
+  const lookOf = (name: string): Look | undefined => {
+    const { duration, bpm = 120, known } = files[name];
+    if (!known) return undefined;
+    const grid = { bpm, firstBar: 0 };
+    const bars = Math.floor((duration * bpm) / 240);
+    const phrases = Array.from({ length: Math.floor(bars / 8) }, (_, i) => ({ bar: 1 + 8 * i, bars: 8, change: 1 }));
+    const stretch = { from: 0, to: duration, grid, sure: Array.from({ length: bars }, () => 0.99), phrases, confidence: 1 };
+    return { duration, levels: new Uint8Array(Math.ceil(duration * 200)).fill(200), gain: 1, feel: [], stretches: [stretch as never], chapters: [] };
+  };
+  const looks = new Map(Object.keys(files).map((name) => [name, lookOf(name)]));
+  const side = (song: Song) => ({ song, look: looks.get(song.file) });
+  let made = 0;
+  const rowOf = ({ file, start = 0, end }: { file: string; start?: number; end?: number }): Row => ({
+    key: `${file}${++made}`,
+    title: file,
+    file,
+    start,
+    end: end ?? files[file].duration,
+    whole: start === 0 && end === undefined,
+  });
+  const choices = new Map<string, Choice>();
+  let rows = queue.map((item) => {
+    const row = rowOf(item);
+    if (item.choice) choices.set(row.key, item.choice);
+    return row;
+  });
+  const usual = new Map<string, Join | 'recorded'>();
+  const failed: string[] = [];
+  const log: { at: number; row: string; style?: string; leave?: number; start?: number; overlap?: number; curve?: MixPlan['curve'] }[] = [];
+  const plan = (a: Song, b: Song, now?: Now) => planJoin(side(a), side(b), choices.get((b as Row).key) ?? {}, now);
+  const player: Player = new Player(context, context.destination, sounds, {
+    next: () => rows.find(({ file }) => !failed.includes(file)),
+    join: (a, b) => {
+      const pair = `${(a as Row).key}|${(b as Row).key}`;
+      if (!usual.has(pair)) usual.set(pair, followsOn(a, b) ? 'recorded' : plan(a, b));
+      return usual.get(pair)!;
+    },
+    plan,
+    duration: (name) => files[name].duration,
+    gain: () => 1,
+    took: (row) => {
+      rows = rows.filter(({ key }) => key !== row.key);
+      const { style, leave, start, plan: mix } = coming ?? {};
+      log.push({ at: context.currentTime, row: row.title, style, leave, start, overlap: mix?.overlap, curve: mix?.curve });
+    },
+    failed: (file) => failed.push(file),
+    changed: () => {},
+  });
+  let coming: Partial<Join> | undefined;
+  const on: { at: number; row?: string }[] = [];
+
+  await player.start(rows.shift()!);
+  for (let at = 0.25; at < seconds; at += 0.25) {
+    void context.suspend(at).then(async () => {
+      for (const act of acts.filter((one) => Math.abs(one.at - at) < 0.01)) {
+        if (act.skip) player.skip();
+        if (act.insert) rows = [rowOf(act.insert), ...rows];
+        if (act.remove !== undefined) rows = rows.filter((_, i) => i !== act.remove);
+        if (act.clear) rows = [];
+      }
+      const next = player.nextJoin?.join;
+      coming = typeof next === 'object' ? next : { style: next as never };
+      player.tick();
+      if (on.at(-1)?.row !== player.on?.title) on.push({ at, row: player.on?.title });
+      // Real time passes for whatever is being fetched, a little of it for each moment of music.
+      await new Promise((done) => setTimeout(done, 4));
+      await context.resume();
+    });
+  }
+  return { audio: await context.startRendering(), log, on, failed, late: player.late, left: rows.map(({ title }) => title) };
+}
+
+/** The longest silence and the sharpest jump between two moments. A clean tone has neither. */
+function flaws(buffer: AudioBuffer, from: number, to: number): { silence: number; jump: number; jumpAt: number } {
+  const data = buffer.getChannelData(0);
+  let [run, silence, jump, jumpAt] = [0, 0, 0, 0];
+  for (let i = Math.round(from * RATE) + 2; i < to * RATE; i++) {
+    run = Math.abs(data[i]) < 1e-4 ? run + 1 : 0;
+    silence = Math.max(silence, run / RATE);
+    // How far a sample is from where the two before it were heading.
+    const off = Math.abs(data[i] - 2 * data[i - 1] + data[i - 2]);
+    if (off > jump) [jump, jumpAt] = [off, i / RATE];
+  }
+  return { silence, jump, jumpAt };
+}
+
+const helpers = { playNight, flaws, clicks, clickTimes, tone, peak, planMix, prepareIncoming, scheduleMix, renderMix, timeAt, Repeat, Reader };
 
 declare global {
   interface Window {

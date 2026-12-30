@@ -29,10 +29,16 @@ export class Outline {
     return join;
   }
 
-  /** `playing` is the song that is on now, if any. The first song's time counts from its start. */
-  steps(night: Night, playing?: Row): Step[] {
-    const rows = playing ? [playing, ...night.queue] : night.queue;
-    const steps = rows.map((row, i): Step => ({ row, join: i > 0 ? this.between(night, rows[i - 1], row) : undefined, seconds: lengthOf(row) }));
+  /**
+   * `playing` holds the songs that have left the queue but aren't over. The first song's time counts from its
+   * start. `real` is the change-over the player is about to make, which can differ from the usual one.
+   */
+  steps(night: Night, playing: Row[] = [], real?: { row: Row; join: Join | 'recorded' }): Step[] {
+    const rows = [...playing, ...night.queue];
+    const steps = rows.map((row, i): Step => {
+      const join = i === 0 ? undefined : real?.row.key === row.key ? real.join : this.between(night, rows[i - 1], row);
+      return { row, join, seconds: lengthOf(row) };
+    });
     steps.forEach((step, i) => {
       const next = steps[i + 1]?.join;
       const from = typeof step.join === 'object' ? step.join.start : step.row.start;

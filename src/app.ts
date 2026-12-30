@@ -2,8 +2,10 @@
 import { Library } from './library/library';
 import * as db from './library/db';
 import { edit, undo, type History } from './night/history';
-import { EMPTY, load, played, type Entry, type Night, type Row, type Size, type Song, type Tags } from './night/night';
+import { EMPTY, choiceFor, load, played, type Entry, type Night, type Row, type Size, type Song, type Tags } from './night/night';
 import { guessSize } from './night/size';
+import { planJoin } from './player/join';
+import { Live } from './player/live';
 import { Outline, type Step } from './player/outline';
 
 export interface LineUp extends Pick<Night, 'queue' | 'blocks' | 'choices'> {
@@ -13,18 +15,52 @@ export interface LineUp extends Pick<Night, 'queue' | 'blocks' | 'choices'> {
   at: number;
 }
 
+/** What was playing, and where in its file, so that it can go on after a reload. */
+interface Held {
+  row: Row;
+  position: number;
+}
+
+/** How often that is noted while playing, in milliseconds. */
+const NOTE_EVERY_MS = 3000;
+
 export class App {
   readonly library = new Library(() => this.changed());
   readonly outline = new Outline((file) => this.library.looks.get(file));
   lineUps: LineUp[] = [];
+  /** Whether what was saved is back. Nothing can be edited before that. */
+  isLoaded = false;
   /** Something to tell the host, until it is dismissed or replaced. */
   message = '';
   private history: History = { night: EMPTY, past: [] };
   /** Songs that have been played tonight, or are playing. They never come back by undoing. */
   private readonly gone = new Set<string>();
   private readonly listeners = new Set<() => void>();
-  private saving = false;
-  private unsaved = false;
+  /** Files that turned out not to play. They are passed over until the folders are opened again. */
+  private readonly broken = new Set<string>();
+  private held?: Held;
+  private noted = 0;
+  private starting = false;
+  readonly live = new Live(
+    this.library.media,
+    {
+      next: () => this.night.queue.find((row) => !this.problemOf(row)),
+      join: (a, b) => this.outline.between(this.night, a, b),
+      plan: (a, b, now) => {
+        const { looks } = this.library;
+        return planJoin({ song: a, look: looks.get(a.file) }, { song: b, look: looks.get(b.file) }, choiceFor(this.night, a, b), now);
+      },
+      duration: (file) => this.library.files.get(file)?.duration ?? 0,
+      gain: (file) => (this.library.looks.get(file) ?? this.library.partial.get(file))?.gain ?? 1,
+      took: ({ key }) => this.took(key),
+      failed: (file) => {
+        this.broken.add(file);
+        this.changed();
+      },
+      changed: () => this.changed(),
+    },
+    () => this.noteDown(),
+  );
 
   get night(): Night {
     return this.history.night;
@@ -36,11 +72,19 @@ export class App {
   }
 
   async start(): Promise<void> {
-    const [night, lineUps] = await Promise.all([db.read<Night>('saved', 'night'), db.read<LineUp[]>('saved', 'lineups')]);
+    const [night, lineUps, held] = await Promise.all([
+      db.read<Night>('saved', 'night'),
+      db.read<LineUp[]>('saved', 'lineups'),
+      db.read<Held>('saved', 'position'),
+    ]);
     if (night) this.history = { night: { ...EMPTY, ...night }, past: [] };
     this.lineUps = lineUps ?? [];
-    this.changed();
-    await this.library.restore();
+    this.held = held;
+    if (held) this.gone.add(held.row.key);
+    await this.library.restore(() => {
+      this.isLoaded = true;
+      this.changed();
+    });
   }
 
   onChange(listener: () => void): () => void {
@@ -121,44 +165,94 @@ export class App {
     );
   }
 
-  /** Saves at once, because a page being closed doesn't wait. Edits made meanwhile are saved right after. */
+  /** Saves at once, because a page being closed doesn't wait. The browser keeps the saves in order. */
   private save(): void {
-    this.unsaved = true;
-    if (this.saving) return;
-    this.saving = true;
-    const next = async () => {
-      while (this.unsaved) {
-        this.unsaved = false;
-        await db.write('saved', 'night', this.night);
-      }
-    };
-    next()
-      .catch(() => this.say("Couldn't save. This computer may be out of space."))
-      .finally(() => (this.saving = false));
+    db.write('saved', 'night', this.night).catch(() => this.say("Couldn't save. This computer may be out of space."));
   }
 
-  /** The song that is on, if any. */
+  /** The song that is on, or was when the app was last closed. */
   get playing(): Row | undefined {
-    return undefined;
+    return this.live.player?.on ?? this.held?.row;
+  }
+
+  /** The song taking over from it, once that can't be changed any more. */
+  get coming(): Row | undefined {
+    return this.live.player?.coming;
   }
 
   /** Whether music is coming out. */
   get isOn(): boolean {
-    return false;
+    return this.live.isOn;
   }
 
   /** Whether the next change-over is all set. */
   get nextReady(): boolean {
-    return false;
+    return this.live.player?.nextReady ?? false;
+  }
+
+  /** Where in its file the song that is on is, in seconds. */
+  get position(): number {
+    return this.live.player?.on ? this.live.player.position : (this.held?.position ?? 0);
+  }
+
+  /** Starts the music, or goes on where it was. */
+  async play(): Promise<void> {
+    if (this.starting) return;
+    this.starting = true;
+    this.message = '';
+    try {
+      if (this.live.player?.on) return this.live.resume();
+      if (this.library.locked) await this.unlock();
+      if (this.library.locked) return this.say('The browser needs your OK to open the music folders.');
+      if (this.held) {
+        const { row, position } = this.held;
+        this.held = undefined;
+        if (!this.problemOf(row) && (await this.live.start(row, position))) return this.noteDown(true);
+      }
+      for (let row = this.firstPlayable(); row; row = this.firstPlayable()) {
+        if (!(await this.live.start(row))) continue;
+        this.took(row.key);
+        return this.noteDown(true);
+      }
+      this.say('There is nothing up next that can be played.');
+    } finally {
+      this.starting = false;
+      this.changed();
+    }
+  }
+
+  pause(): void {
+    this.live.pause();
+    this.noteDown(true);
+  }
+
+  private firstPlayable(): Row | undefined {
+    return this.night.queue.find((row) => !this.problemOf(row));
+  }
+
+  /** Remembers what is playing, for after a reload. */
+  private noteDown(now = false): void {
+    if (!now && this.live.isOn && Date.now() - this.noted < NOTE_EVERY_MS) return;
+    this.noted = Date.now();
+    const { player } = this.live;
+    const held: Held | undefined = player?.on && { row: player.on, position: player.position };
+    // During a change-over, the song coming in is what to go on with.
+    const saved = player?.coming ? { row: player.coming, position: player.coming.start } : held;
+    db.write('saved', 'position', saved).catch(console.error);
   }
 
   steps(): Step[] {
-    return this.outline.steps(this.night, this.playing);
+    const playing = [this.playing, this.coming].filter((row) => row !== undefined);
+    return this.outline.steps(this.night, playing, this.live.player?.nextJoin);
   }
 
   /** How long the music lasts from now on, in seconds. */
   secondsLeft(steps: Step[]): number {
-    return steps.reduce((sum, { seconds }) => sum + seconds, 0);
+    const all = steps.reduce((sum, { seconds }) => sum + seconds, 0);
+    if (!this.playing) return all;
+    const { player } = this.live;
+    const now = player?.on ? player.left : Math.max(0, steps[0].row.start + steps[0].seconds - this.position);
+    return all - steps[0].seconds + now;
   }
 
   /** How big a song is: as tagged, or else as guessed from its sound. */
@@ -179,7 +273,7 @@ export class App {
   problemOf({ file }: Song): string | undefined {
     const known = this.library.files.get(file);
     if (!known || known.problem === 'missing') return this.library.locked ? undefined : 'can’t find this file';
-    return known.problem === 'unreadable' ? 'can’t play this file' : undefined;
+    return known.problem === 'unreadable' || this.broken.has(file) ? 'can’t play this file' : undefined;
   }
 
   /** Lets the host choose a folder of music, or files where the browser has no folder chooser. */
@@ -202,6 +296,7 @@ export class App {
   }
 
   async unlock(): Promise<void> {
+    this.broken.clear();
     await this.library.unlock().catch(notChosen);
   }
 

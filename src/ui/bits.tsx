@@ -1,16 +1,22 @@
 /** Small pieces that several screens share. */
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { App } from '../app';
 import { addKind, SIZES, type Size, type Tags } from '../night/night';
 import { SIZE_NAMES } from './words';
 
 /** A song's tags. Clicking them opens the menu to change them. */
 export function TagChips({ size, guessed, kind, onClick }: { size?: Size; guessed?: boolean; kind?: string; onClick?: (event: MouseEvent) => void }) {
-  return (
-    <button type="button" class="tags" title="Change the tags" aria-label={`Tags: ${[size && SIZE_NAMES[size], kind].filter(Boolean).join(', ') || 'none'}. Change`} onClick={onClick}>
+  const chips = (
+    <>
       {size && <span class={`tag ${size}${guessed ? ' guessed' : ''}`}>{SIZE_NAMES[size]}</span>}
       {kind && <span class="tag">{kind}</span>}
+    </>
+  );
+  if (!onClick) return chips;
+  return (
+    <button type="button" class="tags" title="Change the tags" aria-label={`Tags: ${[size && SIZE_NAMES[size], kind].filter(Boolean).join(', ') || 'none'}. Change`} onClick={onClick}>
+      {chips}
       {!size && !kind && <span class="tag none">+ tag</span>}
     </button>
   );
@@ -19,13 +25,14 @@ export function TagChips({ size, guessed, kind, onClick }: { size?: Size; guesse
 /** A box that floats at a place on the screen until something else is clicked. */
 export function Popup({ x, y, label, onClose, children }: { x: number; y: number; label: string; onClose(): void; children: ComponentChildren }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Before it is drawn, or it would show in the corner first, and take the focus from whoever is quick to type.
+  useLayoutEffect(() => {
     const element = box.current!;
     const { width, height } = element.getBoundingClientRect();
     element.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
     element.style.top = `${Math.max(8, Math.min(y, innerHeight - height - 8))}px`;
     const before = document.activeElement as HTMLElement | null;
-    (element.querySelector<HTMLElement>('[aria-pressed=true], input, button') ?? element).focus();
+    (element.querySelector<HTMLElement>('[aria-pressed=true]') ?? element.querySelector<HTMLElement>('input, button') ?? element).focus();
     const away = (event: Event) => !element.contains(event.target as Node) && onClose();
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;

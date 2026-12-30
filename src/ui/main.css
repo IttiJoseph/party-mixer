@@ -627,3 +627,80 @@ button.tags {
 .welcome p {
   font-size: 19px;
 }
+
+.now {
+  display: grid;
+  gap: 8px;
+  padding: 13px 17px;
+  border-radius: 13px;
+  background: var(--strong);
+  color: #fff;
+}
+
+.now-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.now-line.small {
+  justify-content: space-between;
+  font-size: 14px;
+}
+
+.lit {
+  color: var(--accent);
+}
+
+.now-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 25px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.times {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  height: 9px;
+  border-radius: 6px;
+  background: #4a5a55;
+}
+
+.track div {
+  height: 100%;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.now button:not(.tags) {
+  border-color: #fff;
+  background: none;
+  color: #fff;
+}
+
+.now button:not(.tags):hover:enabled {
+  background: #33443f;
+}
+
+.now button.play {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.now button.play:hover:enabled {
+  background: #ffdb93;
+}
+
+/* Now playing is one thing, and what comes after it another. */
+.left .queue {
+  margin-top: 12px;
+  border-top: 4px solid var(--strong);
+}

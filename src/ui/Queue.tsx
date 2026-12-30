@@ -1,4 +1,5 @@
 /** Up next: the songs to come, with the change-over between each pair. */
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { App } from '../app';
 import { insert, lengthOf, move, putBack, remove, replace, tagRows, type Row, type Spot } from '../night/night';
@@ -15,6 +16,7 @@ interface Props {
   openJoin(a: Row, b: Row): void;
   swap(row: Row): void;
   swapping?: string;
+  children?: ComponentChildren;
 }
 
 type Target = { spot: Spot } | { onto: string[] };
@@ -35,7 +37,7 @@ function groupsOf(queue: Row[]): Group[] {
   return groups;
 }
 
-export function Queue({ app, steps, selected, select, openTags, openJoin, swap, swapping }: Props) {
+export function Queue({ app, steps, selected, select, openTags, openJoin, swap, swapping, children }: Props) {
   const { night } = app;
   const { queue } = night;
   const [target, setTarget] = useState<Target>();
@@ -43,7 +45,7 @@ export function Queue({ app, steps, selected, select, openTags, openJoin, swap, 
   const list = useRef<HTMLDivElement>(null);
   const keys = queue.map(({ key }) => key);
   const stepOf = new Map(steps.map((step) => [step.row.key, step]));
-  const before = (at: number): Row | undefined => (at > 0 ? queue[at - 1] : app.playing);
+  const before = (at: number): Row | undefined => (at > 0 ? queue[at - 1] : (app.coming ?? app.playing));
 
   useEffect(() => {
     // Songs that have left the queue can't stay selected.
@@ -121,7 +123,7 @@ export function Queue({ app, steps, selected, select, openTags, openJoin, swap, 
     if (!join) return null;
     if (join === 'recorded') return <span class="recorded">as recorded, nothing to do</span>;
     const known = app.library.looks.has(a.file) && app.library.looks.has(b.file);
-    const ready = at === 0 && app.playing !== undefined && app.nextReady;
+    const ready = at === 0 && app.isOn && app.nextReady;
     return (
       <button type="button" class="pill" onClick={() => openJoin(a, b)} aria-label={`Change-over from ${a.title} to ${b.title}: ${pillText(join)}`}>
         ⤵ {pillText(join)}
@@ -212,7 +214,7 @@ export function Queue({ app, steps, selected, select, openTags, openJoin, swap, 
     const onto = target && 'onto' in target && rows.every(({ row }) => target.onto.includes(row.key));
     const own = rows.map(({ row }) => row.key);
     // Between the song that is playing and the rest of its block, the change-over is inside the frame.
-    const goesOn = first === 0 && app.playing?.block === block;
+    const goesOn = first === 0 && before(0)?.block === block;
     return [
       goesOn ? null : gap(first),
       <div key={block} class={`block${onto ? ' aimed' : ''}`}>
@@ -238,13 +240,14 @@ export function Queue({ app, steps, selected, select, openTags, openJoin, swap, 
     ];
   }
 
-  const total = steps.filter(({ row }) => row !== app.playing).reduce((sum, { seconds }) => sum + seconds, 0);
+  const total = steps.filter(({ row }) => keys.includes(row.key)).reduce((sum, { seconds }) => sum + seconds, 0);
   return (
     <section class="queue" aria-label="Up next">
       <div class="heading">
         <h2>Up next</h2>
         {queue.length > 0 && <span class="soft">{count(queue.length, 'song')} · {howLong(total)}</span>}
       </div>
+      {children}
       <div
         ref={list}
         class="rows"

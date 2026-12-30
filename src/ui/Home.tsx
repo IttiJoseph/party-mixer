@@ -3,6 +3,7 @@ import { useEffect, useReducer, useState } from 'preact/hooks';
 import type { App } from '../app';
 import { Catalog } from './Catalog';
 import { Header } from './Header';
+import { NowPlaying } from './NowPlaying';
 import { Queue } from './Queue';
 import { Shape } from './Shape';
 import { TagMenu, type TagMenuAt } from './bits';
@@ -48,6 +49,7 @@ export function Home({ app }: { app: App }) {
     return () => document.removeEventListener('keydown', keyDown);
   }, []);
 
+  if (!app.isLoaded) return null;
   const { library } = app;
   const steps = app.steps();
   const seconds = app.secondsLeft(steps);
@@ -80,8 +82,10 @@ export function Home({ app }: { app: App }) {
       )}
       <main class="split">
         <div class="left">
-          <Shape app={app} steps={steps} seconds={seconds} pick={showRow} />
-          <Queue app={app} steps={steps} selected={selected} select={select} openTags={setTags} openJoin={() => {}} swap={() => {}} />
+          <NowPlaying app={app} steps={steps} />
+          <Queue app={app} steps={steps} selected={selected} select={select} openTags={setTags} openJoin={() => {}} swap={() => {}}>
+            <Shape app={app} steps={steps} seconds={seconds} pick={showRow} />
+          </Queue>
         </div>
         <Catalog app={app} openTags={setTags} openSet={() => {}} />
       </main>

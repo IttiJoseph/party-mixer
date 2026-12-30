@@ -19,6 +19,8 @@ function database(): Promise<IDBDatabase> {
 async function act<T>(store: Store, mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const transaction = (await database()).transaction(store, mode);
   const request = work(transaction.objectStore(store));
+  // Nothing more comes, so it needn't wait to find that out, which matters when the page is being closed.
+  transaction.commit();
   return new Promise((done, fail) => {
     transaction.oncomplete = () => done(request.result);
     transaction.onerror = transaction.onabort = () => fail(transaction.error ?? new Error('Not saved'));
