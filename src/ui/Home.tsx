@@ -9,6 +9,7 @@ import { NowPlaying } from './NowPlaying';
 import { Queue } from './Queue';
 import { SetView } from './SetView';
 import { Shape } from './Shape';
+import { Swap } from './Swap';
 import { TagMenu, type TagMenuAt } from './bits';
 import { count } from './words';
 
@@ -43,6 +44,8 @@ export function Home({ app }: { app: App }) {
   const [set, setSet] = useState<Entry>();
   /** The keys of the two songs whose change-over is open. */
   const [pair, setPair] = useState<[string, string]>();
+  /** The key of the song being swapped. */
+  const [swapping, setSwapping] = useState<string>();
   const isSetOpen = useRef(false);
   isSetOpen.current = set !== undefined;
 
@@ -57,6 +60,15 @@ export function Home({ app }: { app: App }) {
     return () => document.removeEventListener('keydown', keyDown);
   }, []);
 
+  if (app.isStuck) {
+    return (
+      <main class="welcome">
+        <h1>Party Mixer</h1>
+        <p>What you saved couldn’t be opened just now. Nothing has been changed or lost.</p>
+        <button type="button" class="main big" onClick={() => location.reload()}>Try again</button>
+      </main>
+    );
+  }
   if (!app.isLoaded) return null;
   const { library } = app;
   const steps = app.steps();
@@ -86,6 +98,8 @@ export function Home({ app }: { app: App }) {
   // It closes by itself once the two are no longer next to each other.
   const at = pair ? steps.findIndex(({ row }) => row.key === pair[1]) : -1;
   const isNext = at > 0 && steps[at - 1].row.key === pair![0] && steps[at].row !== app.coming && steps[at].join !== 'recorded';
+  const swapped = app.night.queue.find(({ key }) => key === swapping);
+  const clicked = selected.size === 1 ? app.night.queue.find(({ key }) => selected.has(key)) : undefined;
   const showRow = (key: string) => {
     select(new Set([key]));
     document.querySelector(`[data-row="${key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -102,11 +116,12 @@ export function Home({ app }: { app: App }) {
       <main class="split">
         <div class="left">
           <NowPlaying app={app} steps={steps} />
-          <Queue app={app} steps={steps} selected={selected} select={select} openTags={setTags} openJoin={(a, b) => setPair([a.key, b.key])} swap={() => {}}>
-            <Shape app={app} steps={steps} seconds={seconds} pick={showRow} />
+          <Queue app={app} steps={steps} selected={selected} select={select} openTags={setTags} openJoin={(a, b) => setPair([a.key, b.key])} swap={(row) => setSwapping(row.key)} swapping={swapped?.key}>
+            <Shape app={app} steps={steps} seconds={seconds} pick={showRow} swapping={swapped?.key} />
           </Queue>
         </div>
-        <Catalog app={app} openTags={setTags} openSet={(id) => setSet(app.catalog.find((entry) => entry.id === id))} />
+        {swapped && <Swap key={swapped.key} app={app} row={swapped} close={() => setSwapping(undefined)} />}
+        <Catalog hidden={swapped !== undefined} app={app} after={clicked ?? app.coming ?? app.playing} openTags={setTags} openSet={(id) => setSet(app.catalog.find((entry) => entry.id === id))} />
       </main>
       <p class="message" role="status">
         {app.message || (library.left > 0 ? `Listening to ${count(library.left, 'file')} to find their beats. You can carry on.` : '')}

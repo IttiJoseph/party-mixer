@@ -1030,3 +1030,61 @@ textarea {
   border-style: dashed;
   background: #e8eefe;
 }
+
+.catalog[hidden] {
+  display: none;
+}
+
+.after[aria-pressed="true"],
+.ways button[aria-pressed="true"] {
+  background: var(--strong);
+  color: #fff;
+}
+
+.after {
+  overflow: hidden;
+  max-width: 100%;
+  border-radius: 999px;
+  text-overflow: ellipsis;
+}
+
+.line > .after:first-child {
+  flex: 0 1 auto;
+}
+
+.title .why {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.rows h3 {
+  margin: 6px 0 0;
+}
+
+.ways {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.ways button {
+  min-height: 48px;
+  font-size: 18px;
+}
+
+.number {
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+.swap .offer {
+  cursor: default;
+}
+
+.swap h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

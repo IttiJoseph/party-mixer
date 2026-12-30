@@ -2,19 +2,29 @@
 import { useRef, useState } from 'preact/hooks';
 import type { App } from '../app';
 import { LONG } from '../media/look';
-import { SIZES, deleteParts, insert, lengthOf, remove, tagEntries, type Entry, type Size } from '../night/night';
+import { SIZES, deleteParts, insert, lengthOf, remove, tagEntries, type Entry, type Row, type Size } from '../night/night';
+import { search as find, understood } from '../night/search';
+import { goesAfter } from '../night/suggest';
 import { TagChips, clicked, dragging, endDrag, startDrag, type TagMenuAt } from './bits';
 import { SIZE_NAMES, clock, count, howLong } from './words';
 
 interface Props {
   app: App;
+  /** Out of sight while a song is being swapped, so that a search isn't lost. */
+  hidden?: boolean;
+  /** The song that suggestions go after: the one clicked in Up next, or else the one that is on. */
+  after?: Row;
   openTags(menu: TagMenuAt): void;
   openSet(id: string): void;
 }
 
 export const isSet = ({ songs }: Entry): boolean => songs.length === 1 && Boolean(songs[0].whole) && lengthOf(songs[0]) > LONG;
 
-export function Catalog({ app, openTags, openSet }: Props) {
+/** How many suggestions are shown. */
+const BEST = 4;
+
+export function Catalog({ app, hidden, after, openTags, openSet }: Props) {
+  const [suggests, setSuggests] = useState(true);
   const [search, setSearch] = useState('');
   const [size, setSize] = useState<Size>();
   const [kind, setKind] = useState<string>();
@@ -25,13 +35,24 @@ export function Catalog({ app, openTags, openSet }: Props) {
 
   const all = app.catalog;
   const sets = all.filter(isSet);
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const fits = (entry: Entry) => {
-    const tags = app.look(entry);
-    const text = `${entry.title} ${library.files.get(entry.songs[0].file)?.artist ?? ''}`.toLowerCase();
-    return (!size || tags.size === size) && (!kind || tags.kind === kind) && words.every((word) => text.includes(word));
-  };
-  const songs = all.filter((entry) => !isSet(entry) && fits(entry));
+  const from = after && app.traitsOf([after]);
+  const others = all
+    .filter((entry) => !isSet(entry))
+    .map((entry) => ({ entry, title: entry.title, artist: library.files.get(entry.songs[0].file)?.artist, ...app.traitsOf(entry.songs) }));
+  const fitting = find(search, others, night.kinds, from).filter((song) => (!size || song.size === size) && (!kind || song.kind === kind));
+  const near = [app.playing, app.coming, ...night.queue].map((row) => row && `${row.file}@${row.start}`);
+  const best =
+    from && suggests && !search.trim()
+      ? fitting
+          .filter(({ entry: { songs: [song] } }) => !near.includes(`${song.file}@${song.start}`) && !app.hasPlayed(song))
+          .map((song) => ({ song, ...goesAfter(from, song) }))
+          .filter(({ why }) => why.length > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, BEST)
+      : [];
+  const reasons = new Map(best.map(({ song, why }) => [song.entry.id, why.join(' · ')]));
+  const songs = [...best.map(({ song }) => song.entry), ...fitting.filter(({ entry }) => !reasons.has(entry.id)).map(({ entry }) => entry)];
+  const meant = search.trim() ? understood(search, night.kinds, SIZE_NAMES, after?.title) : '';
   const ids = songs.map(({ id }) => id);
   const chosen = ids.filter((id) => selected.has(id));
   const together = (id: string) => (selected.has(id) ? chosen : [id]);
@@ -66,7 +87,10 @@ export function Catalog({ app, openTags, openSet }: Props) {
         onDblClick={(event) => !(event.target as Element).closest('button') && add([id], night.queue.length)}
       >
         <span class="grip" aria-hidden="true">⠿</span>
-        <span class="title" title={title}>{title}</span>
+        <span class="title" title={title}>
+          {title}
+          {reasons.has(id) && <span class="why">{reasons.get(id)}</span>}
+        </span>
         <TagChips
           size={big}
           guessed={guessed}
@@ -98,6 +122,7 @@ export function Catalog({ app, openTags, openSet }: Props) {
     <section
       class={`catalog${removing ? ' removing' : ''}`}
       aria-label="My catalog"
+      hidden={hidden}
       onDragOver={(event) => {
         if (dragging()?.from !== 'queue') return;
         event.preventDefault();
@@ -120,7 +145,16 @@ export function Catalog({ app, openTags, openSet }: Props) {
         <button type="button" onClick={() => app.addFolder()}>+ Folder</button>
         <button type="button" onClick={() => app.addFiles()}>+ Files</button>
       </div>
-      <input type="search" class="search" placeholder="Search your songs" aria-label="Search your songs" value={search} onInput={(event) => setSearch(event.currentTarget.value)} />
+      <input type="search" class="search" placeholder="Try “more mellow”, “hip hop”, or a name" aria-label="Search your songs" value={search} onInput={(event) => setSearch(event.currentTarget.value)} />
+      {meant && <p class="soft">Showing {meant}</p>}
+      {after && !search.trim() && (
+        <div class="line">
+          <button type="button" class="after" aria-pressed={suggests} onClick={() => setSuggests(!suggests)}>
+            ✦ Goes well after {after === app.playing ? 'what’s playing' : `“${after.title}”`}
+          </button>
+          {after === app.playing && <span class="soft">or click a song in Up next</span>}
+        </div>
+      )}
       <div class="choices filters">
         {SIZES.map((name) => (
           <button type="button" class={`tag ${name}`} aria-pressed={size === name} onClick={() => setSize(size === name ? undefined : name)}>{SIZE_NAMES[name]}</button>
@@ -132,7 +166,10 @@ export function Catalog({ app, openTags, openSet }: Props) {
       </div>
       <div class="scroll">
         <div class="rows" role="listbox" aria-multiselectable="true" aria-label="Songs in the catalog" onKeyDown={(event) => event.key === 'Enter' && chosen.length > 0 && add(chosen, night.queue.length)}>
-          {songs.map(line)}
+          {best.length > 0 && <h3>Best next</h3>}
+          {songs.slice(0, best.length).map(line)}
+          {best.length > 0 && songs.length > best.length && <h3>Everything else</h3>}
+          {songs.slice(best.length).map(line)}
           {songs.length === 0 && <p class="empty">{all.length === sets.length ? 'No songs here yet.' : 'No song fits that.'}</p>}
         </div>
         {sets.length > 0 && <h3>Sets</h3>}

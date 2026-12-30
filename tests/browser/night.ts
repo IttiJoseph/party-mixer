@@ -31,8 +31,11 @@ export async function start(page: Page, files: Record<string, Buffer>): Promise<
   await page.addInitScript(() => {
     window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('music');
   });
-  await page.goto('/');
-  await fillFolder(page, files);
+  // The development server reloads the page once if the app was changed just before.
+  await expect(async () => {
+    await page.goto('/');
+    await fillFolder(page, files);
+  }).toPass();
   await page.getByRole('button', { name: 'Choose a music folder' }).click();
   await listened(page);
 }

@@ -2,8 +2,10 @@
 import { Library } from './library/library';
 import * as db from './library/db';
 import { edit, undo, type History } from './night/history';
+import { stretchAt } from './media/look';
 import { EMPTY, choiceFor, load, played, type Entry, type Night, type Row, type Size, type Song, type Tags } from './night/night';
-import { guessSize } from './night/size';
+import { energyOf, guessSize } from './night/size';
+import type { Traits } from './night/suggest';
 import { planJoin, type Join } from './player/join';
 import { Live } from './player/live';
 import { Preview, type Heard } from './player/preview';
@@ -32,6 +34,8 @@ export class App {
   lineUps: LineUp[] = [];
   /** Whether what was saved is back. Nothing can be edited before that. */
   isLoaded = false;
+  /** What was saved couldn't be read. It is left alone, so that nothing is written over it. */
+  isStuck = false;
   /** Parts of sets that were being picked but not saved, by file. */
   readonly drafts = new Map<string, Draft>();
   /** For trying things out while nothing is playing. */
@@ -44,6 +48,7 @@ export class App {
   private readonly listeners = new Set<() => void>();
   /** Files that turned out not to play. They are passed over until the folders are opened again. */
   private readonly broken = new Set<string>();
+  private readonly heardToday = new Set<string>();
   private held?: Held;
   private noted = 0;
   private starting = false;
@@ -78,6 +83,16 @@ export class App {
   }
 
   async start(): Promise<void> {
+    try {
+      await this.bringBack();
+    } catch (error) {
+      console.error(error);
+      this.isStuck = !this.isLoaded;
+      this.say(this.isStuck ? '' : 'Something went wrong while opening your music folders. Reload the page to try again.');
+    }
+  }
+
+  private async bringBack(): Promise<void> {
     const [night, lineUps, held, drafts] = await Promise.all([
       db.read<Night>('saved', 'night'),
       db.read<LineUp[]>('saved', 'lineups'),
@@ -126,10 +141,17 @@ export class App {
 
   /** Takes a song off the queue because it is being played. */
   took(key: string): void {
+    const row = this.night.queue.find((song) => song.key === key);
+    if (row) this.heardToday.add(`${row.file}@${row.start}`);
     this.gone.add(key);
     this.history = { ...this.history, night: played(this.night, this.gone) };
     this.save();
     this.changed();
+  }
+
+  /** Whether a song was on since the app was opened. */
+  hasPlayed({ file, start }: Song): boolean {
+    return this.heardToday.has(`${file}@${start}`);
   }
 
   get played(): ReadonlySet<string> {
@@ -295,6 +317,18 @@ export class App {
     if (size) return { size, kind, guessed: false };
     const { songs } = entry;
     return { ...this.sizeOf({ ...songs[0], end: songs.at(-1)!.end }), kind };
+  }
+
+  /** What there is to go by when choosing what goes before or after some songs that belong together. */
+  traitsOf(songs: Song[]): Traits {
+    const [first, last] = [songs[0], songs.at(-1)!];
+    const look = this.library.looks.get(first.file);
+    const all = { ...first, end: last.end };
+    const speed = (time: number) => {
+      const stretch = look && stretchAt(look, time);
+      return stretch && stretch.confidence > 0 ? stretch.grid.bpm : undefined;
+    };
+    return { size: this.sizeOf(all).size, energy: energyOf(look, all), kind: first.kind, speedIn: speed(first.start), speedOut: speed(last.end) };
   }
 
   /** What is wrong with a song in the queue, if anything. */

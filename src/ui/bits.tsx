@@ -1,8 +1,8 @@
 /** Small pieces that several screens share. */
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { App } from '../app';
-import { addKind, SIZES, type Size, type Tags } from '../night/night';
+import { addKind, dropKind, SIZES, type Size, type Tags } from '../night/night';
 import { SIZE_NAMES } from './words';
 
 /** A song's tags. Clicking them opens the menu to change them. */
@@ -62,6 +62,7 @@ export interface TagMenuAt {
 export function TagMenu({ app, menu, onClose }: { app: App; menu: TagMenuAt; onClose(): void }) {
   const { now, apply } = menu;
   const input = useRef<HTMLInputElement>(null);
+  const [isEditing, setIsEditing] = useState(false);
   const pick = (tags: Tags) => {
     apply(tags);
     onClose();
@@ -86,11 +87,18 @@ export function TagMenu({ app, menu, onClose }: { app: App; menu: TagMenuAt; onC
       </div>
       <p class="label">What kind (one, or none)</p>
       <div class="choices">
-        {app.night.kinds.map((kind) => (
-          <button type="button" class="tag" aria-pressed={now.kind === kind} onClick={() => pick({ kind: now.kind === kind ? undefined : kind })}>
-            {kind}
-          </button>
-        ))}
+        {app.night.kinds.map((kind) =>
+          isEditing ? (
+            <button type="button" class="tag" key={kind} title={`Take “${kind}” off the list and off every song`} aria-label={`Remove the kind ${kind}`} onClick={() => app.edit(`removing the kind “${kind}”`, (night) => dropKind(night, kind))}>
+              {kind} ✕
+            </button>
+          ) : (
+            <button type="button" class="tag" key={kind} aria-pressed={now.kind === kind} onClick={() => pick({ kind: now.kind === kind ? undefined : kind })}>
+              {kind}
+            </button>
+          ),
+        )}
+        <button type="button" class="link soft" onClick={() => setIsEditing(!isEditing)}>{isEditing ? 'done' : 'edit the list'}</button>
       </div>
       <form
         class="new-kind"

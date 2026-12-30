@@ -27,3 +27,18 @@ export function guessSize(look: Look | undefined, song: Song): Size | undefined 
   if (feel === undefined) return undefined;
   return feel < MELLOW ? 'mellow' : feel > HYPE ? 'hype' : 'groove';
 }
+
+/** The band of `feelOf` that each size stands for. */
+const BANDS: Record<Size, [from: number, usual: number, to: number]> = {
+  mellow: [-Infinity, MELLOW - 0.3, MELLOW],
+  groove: [MELLOW, (MELLOW + HYPE) / 2, HYPE],
+  hype: [HYPE, HYPE + 0.3, Infinity],
+};
+
+/** How big a song feels, going by its tag first and by its sound within that. */
+export function energyOf(look: Look | undefined, song: Song): number | undefined {
+  const feel = look && feelOf(look, song);
+  if (!song.size) return feel;
+  const [from, usual, to] = BANDS[song.size];
+  return feel !== undefined && feel >= from && feel <= to ? feel : usual;
+}

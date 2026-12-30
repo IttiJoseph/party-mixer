@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { chromium, expect, test, type Locator, type Page } from '@playwright/test';
 import { catalog, listened, offered, queued, song, start, titles, upNext } from './night';
 import { text } from './sounds';
 
@@ -104,4 +104,35 @@ test('everything is still there after a reload', async ({ page }) => {
   await button(page, 'Line-ups').click();
   await page.getByRole('dialog').getByRole('button', { name: /^Saturday/ }).click();
   await expect.poll(() => titles(page)).toEqual(['Alpha', 'Charlie']);
+});
+
+/** Saves what is known about more files, as if many had been added. */
+const addLooks = (page: Page, count: number) =>
+  page.evaluate(async (count) => {
+    const done = <T>(request: IDBRequest<T>) => new Promise<T>((resolve) => (request.onsuccess = () => resolve(request.result)));
+    const transaction = (await done(indexedDB.open('party-mixer'))).transaction('looks', 'readwrite');
+    const store = transaction.objectStore('looks');
+    const [look] = await done(store.getAll());
+    for (let i = 0; i < count; i++) store.put({ ...look, levels: new Uint8Array(40_000).fill(i) }, `v1:other${i}`);
+    await new Promise((resolve) => (transaction.oncomplete = resolve));
+  }, count);
+
+/** The tests above keep what is saved in memory. A real browser keeps it on disk, which is slower to give it back. */
+test('opens again from disk, after the browser was closed', async ({ baseURL }, info) => {
+  const open = () => chromium.launchPersistentContext(info.outputPath('profile'), { channel: 'chrome', baseURL });
+  let context = await open();
+  await start(context.pages()[0], FILES);
+  await lineUp(context.pages()[0]);
+  await addLooks(context.pages()[0], 40);
+  for (let i = 0; i < 4; i++) {
+    await context.close();
+    context = await open();
+    const page = context.pages()[0];
+    const errors: string[] = [];
+    page.on('pageerror', ({ message }) => errors.push(message));
+    await page.goto('/');
+    await expect.poll(() => titles(page)).toEqual(['Alpha', 'Bravo', 'Charlie']);
+    expect(errors).toEqual([]);
+  }
+  await context.close();
 });
