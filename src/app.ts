@@ -4,9 +4,9 @@ import * as db from './library/db';
 import { edit, undo, type History } from './night/history';
 import { EMPTY, choiceFor, load, played, type Entry, type Night, type Row, type Size, type Song, type Tags } from './night/night';
 import { guessSize } from './night/size';
-import { planJoin } from './player/join';
+import { planJoin, type Join } from './player/join';
 import { Live } from './player/live';
-import { Preview } from './player/preview';
+import { Preview, type Heard } from './player/preview';
 import type { Draft } from './night/pieces';
 import { Outline, type Step } from './player/outline';
 
@@ -255,6 +255,18 @@ export class App {
     // During a change-over, the song coming in is what to go on with.
     const saved = player?.coming ? { row: player.coming, position: player.coming.start } : held;
     db.write('saved', 'position', saved).catch(console.error);
+  }
+
+  /** The change-over between two songs, as it will be played. */
+  joinOf(a: Row, b: Row): Join | 'recorded' {
+    const real = this.live.player?.nextJoin;
+    return real?.row.key === b.key && this.playing?.key === a.key ? real.join : this.outline.between(this.night, a, b);
+  }
+
+  /** What is needed to try a file out. */
+  heard(file: string): Heard {
+    const look = this.library.looks.get(file) ?? this.library.partial.get(file);
+    return { file, duration: this.library.files.get(file)?.duration ?? 0, gain: look?.gain ?? 1 };
   }
 
   steps(): Step[] {

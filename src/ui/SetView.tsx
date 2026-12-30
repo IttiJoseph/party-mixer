@@ -1,5 +1,5 @@
 /** One set, or any long file: pick the part to play, cut it into songs, and save or queue it. */
-import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import type { App } from '../app';
 import { SURE } from '../analysis/points';
 import { barTime } from '../audio/tempo';
@@ -94,10 +94,9 @@ export function SetView({ app, entry, openTags, close }: Props) {
   const shown = held.current ?? close1;
 
   const busy = app.isOn ? 'Pause the music first to listen here.' : undefined;
-  const heard = { file, duration, gain: look?.gain ?? 1 };
   const listen = (from: number, to?: number) => {
     if (busy) return;
-    preview.play(heard, Math.max(0, from), to).catch((error: unknown) => {
+    preview.play(app.heard(file), Math.max(0, from), to).catch((error: unknown) => {
       console.error(error);
       app.say('This file can’t be played.');
     });
@@ -379,7 +378,7 @@ function Wave({ levels, from, to, scale, picked }: { levels?: Uint8Array; from: 
 function PasteList({ app, use, close }: { app: App; use(marks: Mark[]): void; close(): void }) {
   const [text, setText] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => area.current!.focus(), []);
+  useLayoutEffect(() => area.current!.focus(), []);
   const tracks = readTracks(text);
   const notes = [...app.library.notes.entries()];
   return (

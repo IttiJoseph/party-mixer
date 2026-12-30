@@ -630,6 +630,9 @@ button.tags {
 
 .now {
   display: grid;
+  align-content: center;
+  /* As high as with a song in it, or everything below would jump when the music starts. */
+  min-height: 146px;
   gap: 8px;
   padding: 13px 17px;
   border-radius: 13px;
@@ -936,4 +939,94 @@ textarea {
   color: inherit;
   font: inherit;
   resize: vertical;
+}
+
+.join-box {
+  user-select: none;
+  width: min(1080px, calc(100vw - 32px));
+  outline: none;
+}
+
+.join-box .heading h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lanes {
+  display: grid;
+  gap: 4px;
+}
+
+.join-lane,
+.join-lane.close {
+  height: 104px;
+  margin: 0;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.join-lane:active {
+  cursor: grabbing;
+}
+
+.join-lane .beat {
+  background: rgb(29 78 216 / 45%);
+}
+
+.join-lane .beat.first {
+  width: 4px;
+  margin-left: -2px;
+  background: var(--join);
+}
+
+.why {
+  color: var(--soft);
+}
+
+.why.phrase,
+.why.yours {
+  color: #2b7a35;
+}
+
+.why.unsure {
+  color: var(--warn);
+}
+
+.styles {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+
+.styles button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 9px 4px;
+  font-size: 15px;
+}
+
+.styles svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.5;
+}
+
+.star {
+  height: 24px;
+  font-size: 19px;
+  line-height: 24px;
+}
+
+.styles button[aria-pressed="true"],
+.box .choices button[aria-pressed="true"],
+.line button[aria-pressed="true"] {
+  background: var(--strong);
+  color: #fff;
+}
+
+.styles .picked-by-app {
+  border-style: dashed;
+  background: #e8eefe;
 }

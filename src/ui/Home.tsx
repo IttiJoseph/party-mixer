@@ -4,6 +4,7 @@ import type { App } from '../app';
 import type { Entry } from '../night/night';
 import { Catalog } from './Catalog';
 import { Header } from './Header';
+import { JoinBox } from './JoinBox';
 import { NowPlaying } from './NowPlaying';
 import { Queue } from './Queue';
 import { SetView } from './SetView';
@@ -40,6 +41,8 @@ export function Home({ app }: { app: App }) {
   const [selected, select] = useState<ReadonlySet<string>>(new Set());
   const [tags, setTags] = useState<TagMenuAt>();
   const [set, setSet] = useState<Entry>();
+  /** The keys of the two songs whose change-over is open. */
+  const [pair, setPair] = useState<[string, string]>();
   const isSetOpen = useRef(false);
   isSetOpen.current = set !== undefined;
 
@@ -80,6 +83,9 @@ export function Home({ app }: { app: App }) {
       </>
     );
   }
+  // It closes by itself once the two are no longer next to each other.
+  const at = pair ? steps.findIndex(({ row }) => row.key === pair[1]) : -1;
+  const isNext = at > 0 && steps[at - 1].row.key === pair![0] && steps[at].row !== app.coming && steps[at].join !== 'recorded';
   const showRow = (key: string) => {
     select(new Set([key]));
     document.querySelector(`[data-row="${key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -96,7 +102,7 @@ export function Home({ app }: { app: App }) {
       <main class="split">
         <div class="left">
           <NowPlaying app={app} steps={steps} />
-          <Queue app={app} steps={steps} selected={selected} select={select} openTags={setTags} openJoin={() => {}} swap={() => {}}>
+          <Queue app={app} steps={steps} selected={selected} select={select} openTags={setTags} openJoin={(a, b) => setPair([a.key, b.key])} swap={() => {}}>
             <Shape app={app} steps={steps} seconds={seconds} pick={showRow} />
           </Queue>
         </div>
@@ -106,6 +112,7 @@ export function Home({ app }: { app: App }) {
         {app.message || (library.left > 0 ? `Listening to ${count(library.left, 'file')} to find their beats. You can carry on.` : '')}
       </p>
       {tags && <TagMenu app={app} menu={tags} onClose={() => setTags(undefined)} />}
+      {isNext && <JoinBox key={pair!.join()} app={app} a={steps[at - 1].row} b={steps[at].row} close={() => setPair(undefined)} />}
     </>
   );
 }
