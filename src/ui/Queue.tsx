@@ -83,6 +83,15 @@ export function Queue({ app, steps, selected, select, openTags, openJoin, swap, 
     return { onto: [queue[at].key] };
   }
 
+  /** Also for entering something, or letting go right then would do nothing. */
+  function dragOver(event: DragEvent): void {
+    if (!dragging()) return;
+    event.preventDefault();
+    event.dataTransfer!.dropEffect = 'move';
+    const next = aim(event);
+    if (JSON.stringify(next) !== JSON.stringify(target)) setTarget(next);
+  }
+
   function drop(event: DragEvent): void {
     event.preventDefault();
     const [drag, goal] = [dragging(), aim(event)];
@@ -256,13 +265,8 @@ export function Queue({ app, steps, selected, select, openTags, openJoin, swap, 
         aria-multiselectable="true"
         aria-label="Songs up next"
         onKeyDown={keyDown}
-        onDragOver={(event) => {
-          if (!dragging()) return;
-          event.preventDefault();
-          event.dataTransfer!.dropEffect = 'move';
-          const next = aim(event);
-          if (JSON.stringify(next) !== JSON.stringify(target)) setTarget(next);
-        }}
+        onDragEnter={dragOver}
+        onDragOver={dragOver}
         onDragLeave={(event) => !list.current!.contains(event.relatedTarget as Node | null) && setTarget(undefined)}
         onDrop={drop}
       >
