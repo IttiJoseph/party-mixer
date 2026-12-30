@@ -1,7 +1,7 @@
 import type { Grid } from '../audio/tempo';
 
 /** Spacing of the onset curve, in seconds. */
-const STEP = 0.005;
+export const STEP = 0.005;
 const MIN_BPM = 70;
 const MAX_BPM = 180;
 const BPM_STEP = 0.01;
@@ -26,13 +26,14 @@ const SPREAD = [1, 2, 3, 4, 3, 2, 1].map((weight) => weight / 16);
 
 /**
  * How sharply the sound gets louder, once per `hop` samples: how far each of the
- * low, middle and high bands rises clearly above its loudest recent frame,
- * added together.
+ * low, middle and high bands rises clearly above its loudest recent frame. One
+ * curve for each band.
  */
-function onsets(mono: Float32Array, sampleRate: number, start: number, end: number, hop: number): Float32Array {
+export function onsets(mono: Float32Array, sampleRate: number, start: number, end: number, hop: number): Float32Array[] {
   const low = 1 - Math.exp((-2 * Math.PI * LOW_EDGE) / sampleRate);
   const high = 1 - Math.exp((-2 * Math.PI * HIGH_EDGE) / sampleRate);
-  const curve = new Float32Array(Math.floor((end - start) / hop));
+  const frames = Math.floor((end - start) / hop);
+  const curves = [0, 1, 2].map(() => new Float32Array(frames));
   // Running low-passes. The bands are what lies under, between and above them.
   let under = 0;
   let below = 0;
@@ -40,7 +41,7 @@ function onsets(mono: Float32Array, sampleRate: number, start: number, end: numb
   const recent = [0, 1, 2].map(() => new Array<number>(MEMORY).fill(0));
   // Also reads a little before the start, where there is any, so that the first rise is a real one.
   const lead = Math.min(Math.floor(start / hop), MEMORY);
-  for (let frame = -lead; frame < curve.length; frame++) {
+  for (let frame = -lead; frame < frames; frame++) {
     const sums = [0, 0, 0];
     const first = start + frame * hop;
     for (let i = first; i < first + hop; i++) {
@@ -53,11 +54,16 @@ function onsets(mono: Float32Array, sampleRate: number, start: number, end: numb
     }
     recent.forEach((last, band) => {
       const now = Math.sqrt(sums[band] / hop);
-      if (frame >= 0) curve[frame] += Math.max(now - MARGIN * Math.max(...last), 0);
+      if (frame >= 0) curves[band][frame] = Math.max(now - MARGIN * Math.max(...last), 0);
       last[(frame + MEMORY) % MEMORY] = now;
     });
   }
-  return curve;
+  return curves;
+}
+
+/** Adds curves of the same length together. */
+function total(curves: Float32Array[]): Float32Array {
+  return curves[0].map((_, i) => curves.reduce((sum, curve) => sum + curve[i], 0));
 }
 
 function spread(curve: Float32Array): Float32Array {
@@ -85,7 +91,7 @@ function repeatLengths(curve: Float32Array, framesPerMinute: number): number[] {
     .map(({ lag }) => lag);
 }
 
-interface Fit {
+export interface Fit {
   bpm: number;
   /** Frame of the first beat. */
   phase: number;
@@ -133,23 +139,67 @@ export function findGrid(
   const hop = Math.round(sampleRate * STEP);
   const start = Math.max(Math.round(from * sampleRate), 0);
   const end = Math.min(Math.round(to * sampleRate), mono.length);
-  const framesPerMinute = (60 * sampleRate) / hop;
-  const curve = spread(onsets(mono, sampleRate, start, Math.max(end, start), hop));
+  const curve = spread(total(onsets(mono, sampleRate, start, Math.max(end, start), hop)));
+  const { bpm, first, confidence } = fitGrid(curve, sampleRate / hop);
+  return { bpm, firstBar: (start / sampleRate + first) % (60 / bpm), confidence };
+}
 
-  let best: Fit | undefined;
-  for (const lag of repeatLengths(curve, framesPerMinute)) {
-    const candidate = fit(curve, framesPerMinute, lag);
-    if (!best || candidate.score > best.score) best = candidate;
-  }
+/** Every tempo worth considering for an onset curve with `rate` readings a second, best first. */
+export function fitAll(curve: Float32Array, rate: number): Fit[] {
+  return repeatLengths(curve, 60 * rate)
+    .map((lag) => fit(curve, 60 * rate, lag))
+    .sort((a, b) => b.score - a.score);
+}
+
+/** Finds the tempo and first beat, in seconds, of an onset curve with `rate` readings a second. */
+export function fitGrid(curve: Float32Array, rate: number): { bpm: number; first: number; confidence: number } {
+  const [best] = fitAll(curve, rate) as [Fit?];
   // Silence, or a stretch too short to repeat.
-  if (!best || best.atBeats === 0) return { bpm: 120, firstBar: 0, confidence: 0 };
-
-  const beat = 60 / best.bpm;
+  if (!best || best.atBeats === 0) return { bpm: 120, first: 0, confidence: 0 };
   const average = curve.reduce((sum, v) => sum + v, 0) / curve.length;
   return {
     bpm: best.bpm,
-    firstBar: (start / sampleRate + (best.phase * hop) / sampleRate) % beat,
+    first: best.phase / rate,
     // Near 1 when the onsets sit on the beats, near 0 when the beats are no louder than the rest.
     confidence: Math.min(Math.max(1 - average / best.atBeats, 0), 1),
   };
+}
+
+/** How far a grid may be moved to meet the hits, in seconds. More than this means that it doesn't fit them. */
+const REACH = 0.05;
+
+/**
+ * Lines a grid up exactly with the hits between `from` and `to` seconds, on
+ * every beat. Undefined if the hits don't fall close to it.
+ */
+export function alignGrid(mono: Float32Array, sampleRate: number, grid: Grid, from: number, to: number): Grid | undefined {
+  const hop = Math.round(sampleRate * STEP);
+  const rate = sampleRate / hop;
+  const start = Math.max(Math.round(from * sampleRate), 0);
+  const end = Math.max(Math.min(Math.round(to * sampleRate), mono.length), start);
+  const curve = spread(total(onsets(mono, sampleRate, start, end, hop)));
+  const seconds = curve.length / rate;
+  const offset = start / sampleRate;
+  const middle = offset + seconds / 2;
+  const beat = 60 / grid.bpm;
+  // The beat nearest the middle is moved, and the tempo turned about it.
+  const pivot = grid.firstBar + Math.round((middle - grid.firstBar) / beat) * beat;
+  const count = Math.floor(seconds / 2 / beat) - 1;
+  let best = { sum: 0, move: 0, stretch: 1 };
+  for (let turn = -20; turn <= 20; turn++) {
+    const stretch = 1 + turn * 5e-5;
+    for (let move = -REACH; move <= REACH + 1e-9; move += STEP / 2) {
+      let sum = 0;
+      for (let k = -count; k <= count; k++) {
+        const at = (pivot + move + k * beat * stretch - offset) * rate;
+        const i = Math.floor(at);
+        const now = curve[i] ?? 0;
+        sum += now + (at - i) * ((curve[i + 1] ?? 0) - now);
+      }
+      if (sum > best.sum) best = { sum, move, stretch };
+    }
+  }
+  if (best.sum === 0 || Math.abs(best.move) > REACH - STEP) return undefined;
+  const beats = Math.round((pivot - grid.firstBar) / beat);
+  return { bpm: grid.bpm / best.stretch, firstBar: pivot + best.move - beats * beat * best.stretch };
 }

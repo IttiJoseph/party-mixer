@@ -1,12 +1,13 @@
 /** The transition test page: two songs, where and how they meet, and a button to hear it. */
 import './main.css';
+import { pickLeave, pickStart, reasonAt, type Reason } from '../../analysis/points';
 import { firstStrongBar, loudness } from '../../analysis/shape';
 import type { Curve } from '../../audio/curve';
 import { GLIDE_SECONDS, planMix, type MixPlan } from '../../audio/plan';
 import { scheduleMix, type Style } from '../../audio/play';
 import { prepareIncoming, type Prepared } from '../../audio/prepare';
 import { barLength, barTime, matchTempo, nearestBar, type Grid } from '../../audio/tempo';
-import { UNSURE, defaultLeaveBar, firstBarInside, mixDown, readSong, type Song } from '../../song';
+import { UNSURE, firstBarInside, mixDown, readSong, type Song } from '../../song';
 import { CLOSE, WHOLE, drawLane, secondsPerPixel, type Lane } from './wave';
 
 /** Loaded at the start if they are in the project's `songs` folder. They are never published. */
@@ -152,17 +153,32 @@ function title(file: string): string {
   return file.replace(/\.[^.]*$/, '').replace(/^(\d{1,2}\.|0\d) +(?=.)/, '');
 }
 
+const WHY: Record<Reason, string> = {
+  phrase: 'A bar starts here, and probably a new phrase.',
+  bar: 'A bar starts here.',
+  unsure: 'Not sure that a bar starts here. Listen closely.',
+};
+
+/** What is known about a bar. Nothing, once the bar lines have been moved by hand. */
+function known(song: Loaded, bar: number): Reason {
+  const { grid, found } = song;
+  return grid.bpm === found.bpm && grid.firstBar === found.firstBar ? reasonAt(song, bar) : 'unsure';
+}
+
 /** Picks the meeting points, style and length for the two songs. */
 function choose(): void {
   const both = pair();
   if (!both) return;
   const [a, b] = both;
+  const start = pickStart(b, firstStrongBar(b.levels, b.grid, firstBarInside(b.grid)));
   const fits = matchTempo(a.grid.bpm, b.grid.bpm).matched && a.confidence > 0 && b.confidence > 0;
+  const leave = pickLeave(a, fits ? 8 : 2);
+  // If it isn't known where bars start, the songs may not line up, so they are together for less time.
+  const sure = leave.reason !== 'unsure' && start.reason !== 'unsure';
   style = fits ? 'blend' : 'echo';
-  bars = fits ? 8 : 2;
-  // Early enough for the whole mix to fit.
-  points.leave = inside(a, Math.min(defaultLeaveBar(a), lastBar(a) - bars + 1));
-  points.start = inside(b, firstStrongBar(b.levels, b.grid, firstBarInside(b.grid)));
+  bars = !fits ? 2 : sure ? 8 : 4;
+  points.leave = inside(a, leave.bar);
+  points.start = inside(b, start.bar);
 }
 
 /** The number of the last whole bar in the song. */
@@ -311,6 +327,8 @@ function show(): void {
   const mix = plan(a, b);
   find('#leave').textContent = `${clock(barTime(a.grid, points.leave))} (bar ${points.leave})`;
   find('#start').textContent = `${clock(barTime(b.grid, points.start))} (bar ${points.start})`;
+  setText(find('#leave-why'), WHY[known(a, points.leave)]);
+  setText(find('#start-why'), WHY[known(b, points.start)]);
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-style]')) {
     button.setAttribute('aria-pressed', String(button.dataset.style === style));
   }

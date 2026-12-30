@@ -15,6 +15,10 @@ The host is not a DJ. Every screen must make sense without DJ knowledge.
 
 **It works if:** the host walks up every 5 to 10 minutes, lines up a few songs in about a minute, walks away, and the transitions sound deliberate.
 
+## The music
+
+The host mostly plays hip-hop, rap, pop and dance from the 2000s, drum and bass, and Bollywood from the 2000s and 2010s. Song analysis is judged on these styles first.
+
 ## Goals
 
 - Detect each song's tempo, beats, key and loudness.
@@ -140,7 +144,7 @@ The host can leave a clip at any bar, for example after its first song. The app 
 | Check this | They don't, or the app can't tell |
 
 - The check runs again whenever the transition is edited.
-- If an *Auto* transition can't be confirmed, it changes to Echo out, which doesn't rely on beats lining up. Transitions chosen by hand are kept and only marked.
+- If an *Auto* transition can't be confirmed, it changes to a shorter Smooth blend, over 4 bars. If the tempos don't match or there is no clear beat, it uses Echo out. Transitions chosen by hand are kept and only marked.
 - Styles that don't overlap beats need no mark.
 - Limit: the check is good at finding beats that are slightly early, late or drifting. It is less reliable at noticing a song that is off by a whole beat or more, because the beats still land together. Previewing and listening remain the backstop.
 
@@ -172,6 +176,7 @@ The host can leave a clip at any bar, for example after its first song. The app 
 Auto is the default. The result it picked is always shown, and choosing any setting by hand overrides it. Rules **(my call)**:
 
 - Tempos match and both songs have a clear beat at that point: Smooth blend over 8 bars if the keys fit, Bass swap over 4 bars if they don't.
+- Tempos match, but it isn't sure where bars start in one of the songs: Smooth blend over 4 bars.
 - Tempos too far apart, or no clear beat: Echo out over 2 bars.
 - Leave point: the bar where the song's ending begins to wind down, always leaving room for the full transition.
 - Start point: the first bar with a clear beat; otherwise the first sound.

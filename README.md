@@ -35,11 +35,12 @@ Other commands:
 | Folder | What's in it |
 |---|---|
 | `src/audio/` | Matching tempos, preparing songs and playing transitions |
-| `src/analysis/` | Finding a song's tempo, beats and loudness |
-| `src/pages/` | The two pages: `transition/` (the main one) and `long-test/` (30-minute test) |
+| `src/analysis/` | Finding a song's tempo, beats, bars, phrases and loudness |
+| `src/pages/` | The two pages: `transition/` (the main one) and `long-test/` (30-minute test). `bar-check/` is a listening check for development |
 | `src/vendor/` | The library that changes tempo without changing pitch |
 | `tests/` | `unit/` for calculations, `browser/` for sound and pages in Chrome |
-| `docs/` | [Roadmap](docs/roadmap.md), [design](docs/design.md), [listening results](docs/sound-test-results.md) and mockups |
+| `docs/` | [Roadmap](docs/roadmap.md), [design](docs/design.md), [listening results](docs/sound-test-results.md), [jump point tests](docs/jump-points.md) and mockups |
+| `tools/` | [Teaching and testing](tools/jump-points/README.md) the bar and phrase finders |
 | `songs/` | Your own songs, which stay on your computer |
 
 ## Credits
@@ -47,6 +48,8 @@ Other commands:
 - [Mixxx](https://mixxx.org/), the free DJ software this project learns from.
 - [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch)
   by Geraint Luff (MIT licence), for changing tempo without changing pitch.
+- [The Harmonix Set](https://github.com/urinieto/harmonixset) by Oriol Nieto and others, the marked
+  songs that the bar and phrase finders learned from.
 
 ## Licence
 

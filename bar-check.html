@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Party Mixer: bar check</title>
+    <style>
+      body { font: 18px/1.5 system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 20px; color: #222; background: #fff; }
+      button { font: inherit; padding: 8px 16px; margin: 4px 4px 4px 0; border: 1px solid #888; border-radius: 8px; background: #f4f4f4; color: inherit; cursor: pointer; }
+      button:hover { background: #e8e8e8; }
+      button[aria-pressed='true'] { background: #222; color: #fff; }
+      pre { white-space: pre-wrap; background: #f4f4f4; padding: 12px; border-radius: 8px; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Bar check</h1>
+      <p>Most songs count <b>1</b>-2-3-4, over and over. The beep should land on every <b>1</b>, where you'd naturally start counting. Each song has two versions, and one is wrong on purpose.</p>
+      <p><label>Choose 5 to 10 songs. They stay on this computer. <input type="file" id="files" accept="audio/*" multiple /></label></p>
+      <p id="state" aria-live="polite"></p>
+      <section id="question" hidden>
+        <h2 id="title"></h2>
+        <p>
+          <button type="button" data-play="0">▶ Version A</button>
+          <button type="button" data-play="1">▶ Version B</button>
+          <button type="button" id="stop">■ Stop</button>
+        </p>
+        <p>Which one beeps on the 1?</p>
+        <p>
+          <button type="button" data-answer="A">A</button>
+          <button type="button" data-answer="B">B</button>
+          <button type="button" data-answer="neither">Neither</button>
+          <button type="button" data-answer="can't tell">Can't tell</button>
+        </p>
+      </section>
+      <section id="results" hidden>
+        <h2>Results</h2>
+        <p>Copy this back to Claude:</p>
+        <pre id="report"></pre>
+      </section>
+    </main>
+    <script type="module" src="./src/pages/bar-check/main.ts"></script>
+  </body>
+</html>

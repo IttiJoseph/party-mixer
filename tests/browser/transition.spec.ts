@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { BUSY, ROCK, makeSong } from '../unit/songs';
 import { clicks, text, wav, type Buffer } from './sounds';
 
 declare global {
@@ -64,6 +65,35 @@ test('plays a transition from start to finish', async ({ page }) => {
   expect((await played(page))[0].length).toBe(40);
 });
 
+/** A made-up song with clear bars. */
+function song(bpm: number): Float32Array {
+  const chords = [0, 5, -4, 3];
+  return makeSong([{ bars: 16, chords, drums: ROCK, level: 0.6 }, { bars: 32, chords, drums: BUSY }], { bpm }).mono;
+}
+
+test('blends where bars surely start, and says so', async ({ page }) => {
+  await load(page, song(118), song(121));
+  await expect(slot(page, 'First')).toContainText('118 BPM');
+  await expect(page.locator('#leave-why')).toContainText('A bar starts here');
+  await expect(page.locator('#start-why')).toContainText('A bar starts here');
+  await expect(button(page, 'Smooth blend')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-bars="8"]')).toHaveAttribute('aria-pressed', 'true');
+
+  // Bar lines moved by hand are the host's own, so nothing is claimed about them.
+  await button(page, 'Line up the beats').click();
+  await nudges(page, 'first').getByRole('button', { name: 'Later ▶' }).click();
+  await button(page, 'Done').click();
+  await expect(page.locator('#leave-why')).toContainText('Not sure');
+});
+
+test('blends for half as long when it can’t tell where bars start', async ({ page }) => {
+  await load(page, clicks(120, 40), clicks(125, 60));
+  await expect(page.locator('#leave-why')).toContainText('Not sure');
+  await expect(page.locator('#start-why')).toContainText('Not sure');
+  await expect(button(page, 'Smooth blend')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-bars="4"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('says how the second song’s speed changes', async ({ page }) => {
   await load(page, clicks(120, 40), clicks(125, 60));
   await expect(state(page)).toHaveText('The second song is slowed down 4% to match, then returns to normal.');
@@ -73,7 +103,7 @@ test('says how the second song’s speed changes', async ({ page }) => {
 });
 
 test('songs too far apart in tempo get a style that doesn’t need a match', async ({ page }) => {
-  await load(page, clicks(120, 40), clicks(100, 60));
+  await load(page, song(118), song(95));
   await expect(button(page, 'Echo out')).toHaveAttribute('aria-pressed', 'true');
   await expect(state(page)).toContainText('too far apart to match, so each song keeps its own');
   await button(page, 'Smooth blend').click();
