@@ -38,12 +38,13 @@ function pointInSong(grid: Grid, bar: number): number {
  * Plans a blend from song `a` into song `b`, shortened if `a` is nearly over.
  * Throws, with a message fit to show on screen, if there is no blend to make.
  * Without `mustMatch`, tempos too far apart are allowed, and `b` keeps its own.
+ * `glide` is how long `b` takes to get back to its own speed.
  */
 export function planMix(
   a: Song,
   b: Song,
   choice: { leaveBar: number; startBar: number; bars: number },
-  { mustMatch = true } = {},
+  { mustMatch = true, glide = GLIDE_SECONDS } = {},
 ): MixPlan {
   const match = matchTempo(a.grid.bpm, b.grid.bpm);
   const rate = match.matched ? match.rate : 1;
@@ -57,18 +58,16 @@ export function planMix(
 
   const overlap = bars * barLength(a.grid);
   const startB = pointInSong(b.grid, choice.startBar);
-  const curve = { rate, hold: overlap, glide: GLIDE_SECONDS };
-  const fullRender = curve.hold + curve.glide + TAIL_SECONDS;
-  const songEnd = timeAt(curve, b.duration - startB);
-  if (songEnd < overlap - 1e-9) throw new Error('The second song is too close to its end');
+  const curve = { rate, hold: overlap, glide };
+  const rendered = renderFor(curve, b.duration - startB);
+  if (rendered.songEnd < overlap - 1e-9) throw new Error('The second song is too close to its end');
+  const { renderSeconds, joinsOriginal } = rendered;
+  return { bars, overlap, leaveA, startB, curve, renderSeconds, joinsOriginal };
+}
 
-  return {
-    bars,
-    overlap,
-    leaveA,
-    startB,
-    curve,
-    renderSeconds: Math.min(fullRender, songEnd),
-    joinsOriginal: songEnd >= fullRender,
-  };
+/** How much of a song with `left` seconds to go has to be prepared for a change of speed. */
+function renderFor(curve: Curve, left: number) {
+  const fullRender = curve.hold + curve.glide + TAIL_SECONDS;
+  const songEnd = timeAt(curve, left);
+  return { songEnd, renderSeconds: Math.min(fullRender, songEnd), joinsOriginal: songEnd >= fullRender };
 }

@@ -4,6 +4,7 @@ export const RATE = 22050;
 // Playwright takes files as Node's Buffer. Only what is used here is declared, to do without all of
 // Node's types.
 export interface Buffer extends Uint8Array {
+  toString(encoding?: 'base64'): string;
   write(text: string, at: number): number;
   writeUInt32LE(value: number, at: number): number;
   writeUInt16LE(value: number, at: number): number;
