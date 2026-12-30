@@ -4,7 +4,7 @@ import { pickLeave, pickStart, reasonAt, type Reason } from '../../analysis/poin
 import { firstStrongBar, loudness } from '../../analysis/shape';
 import type { Curve } from '../../audio/curve';
 import { GLIDE_SECONDS, planMix, type MixPlan } from '../../audio/plan';
-import { scheduleMix, type Style } from '../../audio/play';
+import { scheduleMix, type Style as AnyStyle } from '../../audio/play';
 import { prepareIncoming, type Prepared } from '../../audio/prepare';
 import { barLength, barTime, matchTempo, nearestBar, type Grid } from '../../audio/tempo';
 import { UNSURE, firstBarInside, mixDown, readSong, type Song } from '../../song';
@@ -27,6 +27,9 @@ const MIN_BPM = 35;
 const MAX_BPM = 360;
 /** A speed change smaller than this can't be heard. */
 const SAME_SPEED = 0.003;
+
+/** Every style here matches the songs' speeds where it can. The main app also has one that never does. */
+type Style = Exclude<AnyStyle, 'fade'>;
 
 const STYLES: Record<Style, { name: string; about: string; out: string; in: string; overlaps: boolean }> = {
   blend: {

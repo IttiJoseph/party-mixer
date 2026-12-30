@@ -19,8 +19,8 @@ const MUFFLED = 250;
 /** How much quieter each echo is than the one before. */
 const ECHO = 0.65;
 
-/** How one song gives way to the next. */
-export type Style = 'blend' | 'bass' | 'echo' | 'sweep' | 'cut';
+/** How one song gives way to the next. A `fade` is a `blend` in which each song keeps its own speed. */
+export type Style = 'blend' | 'fade' | 'bass' | 'echo' | 'sweep' | 'cut';
 
 export interface Track {
   buffer: AudioBuffer;
@@ -122,7 +122,7 @@ export function scheduleMix(
   const incoming = play(prepared.audio, b.gain, mixAt, 0, filterB);
   outgoing.source.stop(mixAt + overlap);
 
-  if (style === 'blend') {
+  if (style === 'blend' || style === 'fade') {
     outgoing.volume.setValueCurveAtTime(fadeCurve(0, a.gain), mixAt, overlap);
     incoming.volume.setValueCurveAtTime(fadeCurve(1, b.gain), mixAt, overlap);
   } else if (style === 'cut' || style === 'echo') {

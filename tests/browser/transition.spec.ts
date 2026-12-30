@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
       stop.call(this, when);
     };
   });
-  await page.goto('/');
+  await page.goto('/transition.html');
 });
 
 const slot = (page: Page, which: 'First' | 'Second') => page.getByRole('region', { name: `${which} song` });

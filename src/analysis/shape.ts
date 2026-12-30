@@ -25,14 +25,16 @@ export function loudness(mono: Float32Array, sampleRate: number): Float32Array {
  * The first bar from which the song is about as loud as it usually is, to skip
  * a quiet intro. Looks no further than halfway, and never before `earliest`.
  */
-export function firstStrongBar(levels: Float32Array, grid: Grid, earliest: number): number {
+export function firstStrongBar(levels: Float32Array | Uint8Array, grid: Grid, earliest: number): number {
   const bars: number[] = [];
   for (let bar = earliest; ; bar++) {
     const from = Math.round(barTime(grid, bar) * READINGS);
     const to = Math.round((barTime(grid, bar) + barLength(grid)) * READINGS);
     if (to > levels.length) break;
     const part = levels.subarray(Math.max(from, 0), to);
-    bars.push(part.reduce((sum, v) => sum + v, 0) / part.length);
+    let sum = 0;
+    for (const level of part) sum += level;
+    bars.push(sum / part.length);
   }
   const usual = [...bars].sort((a, b) => a - b)[Math.floor(bars.length / 2)];
   const found = bars.findIndex(
