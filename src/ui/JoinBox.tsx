@@ -1,9 +1,11 @@
 /** The change-over between two songs: where they meet, how, and what it sounds like. */
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import type { App } from '../app';
 import type { Style } from '../audio/play';
 import { barLength } from '../audio/tempo';
+import type { Spot } from '../media/look';
 import { choose, choiceFor, type Choice, type Length, type Row } from '../night/night';
+import { meetingSpots } from '../player/join';
 import { drawWave, scaleFor } from './wave';
 import { STYLES, WHY, clock, count } from './words';
 
@@ -14,6 +16,10 @@ const AROUND = 14;
 const CLOSE = 1.6;
 /** One press slides the sound this far, in seconds. */
 const NUDGE = 0.01;
+/** A song is heard for at least this long before it leaves, in seconds. */
+const HEARD = 4;
+/** Closer than this to where they meet now, in seconds, a place is the one that is used. */
+const HERE = 0.3;
 const ON_BEAT: Style[] = ['blend', 'bass', 'sweep'];
 
 export function JoinBox({ app, a, b, close }: { app: App; a: Row; b: Row; close(): void }) {
@@ -39,12 +45,29 @@ export function JoinBox({ app, a, b, close }: { app: App; a: Row; b: Row; close(
     return () => clearInterval(timer);
   }, [preview.isOn]);
 
+  // A button that has just gone, or can't be pressed any more, would keep the keys to itself.
+  useEffect(() => {
+    const { activeElement } = document;
+    if (activeElement === document.body || activeElement?.matches(':disabled')) box.current?.focus();
+  });
+
   const join = app.joinOf(a, b);
   const choice = choiceFor(night, a, b);
+  const onBars = join !== 'recorded' && join.onBars;
+  const [lookA, lookB] = [app.library.looks.get(a.file), app.library.looks.get(b.file)];
+  const found = [
+    useMemo(() => meetingSpots({ song: a, look: lookA }, onBars, choice.shift?.[0]), [a, lookA, onBars, choice.shift?.[0]]),
+    useMemo(() => meetingSpots({ song: b, look: lookB }, onBars, choice.shift?.[1]), [b, lookB, onBars, choice.shift?.[1]]),
+  ];
   if (join === 'recorded') return null;
   const { style, plan, fits, grids } = join;
   const songs = [a, b] as const;
-  const looks = songs.map(({ file }) => app.library.looks.get(file));
+  const looks = [lookA, lookB];
+  // The first song can't leave before it has come in, nor at a moment that has already been played.
+  const comesIn = app.steps().find(({ row }) => row.key === a.key)?.join;
+  const heardFrom = typeof comesIn === 'object' ? comesIn.start : a.start;
+  const soonest = HEARD + Math.max(heardFrom, app.playing?.key === a.key ? app.position : 0);
+  const places = [found[0].filter(({ time }) => time >= soonest), found[1]];
   const rate = plan.curve.rate;
   const busy = app.isOn ? 'Pause the music first to listen here.' : undefined;
 
@@ -59,7 +82,8 @@ export function JoinBox({ app, a, b, close }: { app: App; a: Row; b: Row; close(
     change({ ...choice, ...(song === 0 ? { leave: near } : { start: near }) });
   };
   const points = [join.leave, join.start] as const;
-  const stepOf = (song: 0 | 1) => (style !== 'fade' && grids[song] ? barLength(grids[song]) : 1);
+  const nextPlace = (song: 0 | 1, later: boolean) =>
+    later ? places[song].find(({ time }) => time > points[song] + HERE) : places[song].findLast(({ time }) => time < points[song] - HERE);
   const slideSound = (song: 0 | 1, by: number) => {
     const shift: [number, number] = [...(choice.shift ?? [0, 0])];
     shift[song] += by;
@@ -81,6 +105,48 @@ export function JoinBox({ app, a, b, close }: { app: App; a: Row; b: Row; close(
   const long = before + after;
   const beat = grids[0] && barLength(grids[0]) / 4;
   const canLineUp = style !== 'fade' && fits !== undefined;
+
+  /** Dots to click, one at each place worth jumping to between two moments. */
+  const dots = (song: 0 | 1, from: number, to: number) =>
+    places[song].filter(({ time }) => time >= from && time <= to).map(({ time, sure }: Spot) => {
+      const isHere = Math.abs(time - points[song]) <= HERE;
+      return (
+        <button
+          type="button"
+          key={time}
+          class={`spot${sure ? ' sure' : ''}`}
+          style={{ left: `${(100 * (time - from)) / (to - from)}%` }}
+          aria-pressed={isHere}
+          aria-label={`${song === 0 ? 'Leave' : 'Come in'} at ${clock(time)}`}
+          title={`${clock(time)} · ${sure ? 'a new part starts here' : time <= songs[song].start + 1 ? 'the beginning' : 'the music seems to change here'}`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => (event.stopPropagation(), !isHere && moveTo(song, time))}
+        />
+      );
+    });
+
+  /** The whole song, to jump around in. */
+  function overview(song: 0 | 1) {
+    const { start, end, title } = songs[song];
+    const [first, last] = song === 0 ? [heardFrom, points[0] + plan.overlap] : [points[1], end];
+    const share = (time: number) => (100 * (time - start)) / (end - start);
+    const left = Math.max(0, share(points[song]));
+    return (
+      <div
+        class="whole"
+        role="group"
+        aria-label={`Places to jump to in ${title}`}
+        onClick={(event) => {
+          const { left: x, width } = event.currentTarget.getBoundingClientRect();
+          moveTo(song, Math.max(song === 0 ? soonest : start, start + ((event.clientX - x) / width) * (end - start)));
+        }}
+      >
+        <JoinWave levels={looks[song]?.levels} from={start} to={end} heard={[first, last]} />
+        <div class="picked" style={{ left: `${left}%`, width: `${Math.min(100 - left, (100 * plan.overlap * (song === 1 ? rate : 1)) / (end - start))}%` }} />
+        {dots(song, start, end)}
+      </div>
+    );
+  }
 
   function lane(song: 0 | 1) {
     const speed = song === 1 ? rate : 1;
@@ -117,6 +183,7 @@ export function JoinBox({ app, a, b, close }: { app: App; a: Row; b: Row; close(
       >
         <JoinWave levels={looks[song]?.levels} from={from} to={to} heard={[first, last]} />
         <div class="picked" style={{ left: `${(100 * before) / long}%`, width: `${(100 * Math.min(after, plan.overlap)) / long}%` }} />
+        {!isClose && dots(song, from, to)}
         {isClose && beat !== undefined && Array.from({ length: 2 * Math.floor(CLOSE / beat) + 1 }, (_, i) => (i - Math.floor(CLOSE / beat)) * beat).map((t) => (
           <i key={t} class={`beat${Math.abs(t) < 0.001 ? ' first' : ''}`} style={{ left: `${(100 * (before + t)) / long}%` }} />
         ))}
@@ -125,10 +192,27 @@ export function JoinBox({ app, a, b, close }: { app: App; a: Row; b: Row; close(
     );
   }
 
+  const jump = (song: 0 | 1, later: boolean) => {
+    const place = nextPlace(song, later);
+    const at = place ? ` ${clock(place.time)}` : '';
+    return (
+      <button
+        type="button"
+        class="jump"
+        disabled={!place}
+        aria-label={`Move ${song === 0 ? 'where it leaves' : 'where it comes in'} ${later ? 'later' : 'earlier'}${at && `, to${at}`}`}
+        title={place ? 'Jump to the next dot this way' : 'No more dots this way'}
+        onClick={() => moveTo(song, place!.time)}
+      >
+        {later ? `later${at} ▶` : `◀ earlier${at}`}
+      </button>
+    );
+  };
+
   const line = (song: 0 | 1) => (
     <div class="line">
       <span>
-        <b>{songs[song].title}</b> {song === 0 ? 'starts to leave' : 'comes in'} at {clock(points[song])} in its file. <span class={`why ${join.why[song]}`}>{WHY[join.why[song]]}</span>
+        <b title={songs[song].title}>{songs[song].title}</b> {song === 0 ? 'starts to leave' : 'comes in'} at {clock(points[song])}. <span class={`why why-${join.why[song]}`}>{WHY[join.why[song]]}</span>
       </span>
       {isClose ? (
         <>
@@ -137,8 +221,8 @@ export function JoinBox({ app, a, b, close }: { app: App; a: Row; b: Row; close(
         </>
       ) : (
         <>
-          <button type="button" aria-label={`Move ${song === 0 ? 'where it leaves' : 'where it comes in'} earlier`} onClick={() => moveTo(song, points[song] - stepOf(song))}>◀ earlier</button>
-          <button type="button" aria-label={`Move ${song === 0 ? 'where it leaves' : 'where it comes in'} later`} onClick={() => moveTo(song, points[song] + stepOf(song))}>later ▶</button>
+          {jump(song, false)}
+          {jump(song, true)}
         </>
       )}
     </div>
@@ -170,19 +254,21 @@ export function JoinBox({ app, a, b, close }: { app: App; a: Row; b: Row; close(
         }}
       >
         <div class="heading">
-          <h2>{a.title} ⤵ {b.title}</h2>
+          <h2><span title={a.title}>{a.title}</span> ⤵ <span title={b.title}>{b.title}</span></h2>
           <button type="button" class="bare" onClick={close}>✕ Close</button>
         </div>
         {line(0)}
+        {!isClose && overview(0)}
         <div class="lanes">
           {lane(0)}
           {lane(1)}
         </div>
+        {!isClose && overview(1)}
         {line(1)}
         <p class="soft">
           {isClose
             ? 'Slide either song until its bumps sit on the lines, then listen. The blue line is where they meet.'
-            : 'Drag either song sideways to change where they meet. Yellow is where both play.'}
+            : <>Click a dot to jump. <i class="spot sure" /> A new part starts. <i class="spot" /> The music seems to change, have a listen. Or drag the big waves. Both play in the yellow.</>}
         </p>
         <div class="line">
           <span class="soft">{style === 'cut' ? 'Switches at once' : `about ${count(Math.round(plan.overlap), 'second')} together`} · {tempo}</span>

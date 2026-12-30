@@ -1,7 +1,7 @@
 /** What the app knows about a file after listening through it once. */
 import { SURE, reasonAt, type Analysis } from '../analysis/points';
 import type { Phrase } from '../analysis/phrases';
-import { READINGS } from '../analysis/shape';
+import { READINGS, loudnessChanges } from '../analysis/shape';
 import { barTime, nearestBar, type Grid } from '../audio/tempo';
 
 /** A file longer than this is a set. Its speed changes along the way, so it is looked at in stretches. */
@@ -67,6 +67,37 @@ export function jumpPoints(look: Pick<Look, 'stretches'>): number[] {
     }),
   );
   return found.sort((a, b) => a - b).filter((time, i, all) => i === 0 || time - all[i - 1] > 1);
+}
+
+/** A place worth jumping to. `sure`: a new part starts there, on a bar. Otherwise it only seems so. */
+export interface Spot {
+  time: number;
+  sure: boolean;
+}
+
+/** How likely a new part, and a bar, must be for a place to be worth trying. */
+const MAYBE = 0.5;
+/** Places closer together than this, in seconds, are taken as one, and the surer one is kept. */
+const SPOTS_APART = 4;
+
+/**
+ * Every place worth jumping to. In many songs the app is sure of few places or none, so this also has
+ * the likely ones: where a new part seems to start, and where the music clearly gets louder or quieter.
+ */
+export function spots(look: Pick<Look, 'stretches' | 'levels'>): Spot[] {
+  const sure = jumpPoints(look);
+  const parts = look.stretches.flatMap((stretch) =>
+    stretch.phrases.flatMap(({ part }, i) => {
+      const time = barTime(stretch.grid, i + 1);
+      return part >= MAYBE && stretch.sure[i] >= MAYBE && stretchAt(look, time) === stretch ? [{ time, part }] : [];
+    }),
+  );
+  const maybe = [...parts.sort((a, b) => b.part - a.part), ...loudnessChanges(look.levels).sort((a, b) => b.size - a.size)];
+  const kept: Spot[] = sure.map((time) => ({ time, sure: true }));
+  for (const { time } of maybe) {
+    if (kept.every((other) => Math.abs(other.time - time) >= SPOTS_APART)) kept.push({ time, sure: false });
+  }
+  return kept.sort((a, b) => a.time - b.time);
 }
 
 /** The levels of one song in a file. */

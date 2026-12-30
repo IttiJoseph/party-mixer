@@ -926,6 +926,8 @@ button.tags {
 
 .box {
   display: grid;
+  /* Or a long title would make everything as wide as itself. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   width: min(680px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
@@ -952,9 +954,126 @@ textarea {
 }
 
 .join-box .heading h2 {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.join-box .heading h2 span,
+.join-box .line b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.join-box .line b {
+  display: inline-block;
+  max-width: min(100%, 24em);
+  vertical-align: bottom;
+}
+
+.join-box .line > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+/* So that it stays in reach when the box is taller than the window. */
+.join-box .actions {
+  position: sticky;
+  z-index: 2;
+  bottom: -18px;
+  margin: 0 -18px -18px;
+  padding: 8px 18px 16px;
+  background: var(--panel);
+}
+
+.jump {
+  min-width: 126px;
+}
+
+/* The whole song, with a dot at each place worth jumping to. */
+.whole {
+  position: relative;
+  height: 48px;
+  border-radius: 6px;
+  background: var(--ground);
+  cursor: pointer;
+}
+
+.whole canvas {
+  position: absolute;
+  inset: 16px 0 0;
+  width: 100%;
+  height: 32px;
+}
+
+.whole .picked {
+  position: absolute;
+  inset: 0 auto;
+  min-width: 3px;
+  background: rgb(255 200 87 / 55%);
+}
+
+button.spot {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto;
+  width: 18px;
+  min-height: 0;
+  margin-left: -9px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+button.spot:hover:enabled {
+  background: rgb(47 158 68 / 18%);
+}
+
+.join-lane button.spot {
+  bottom: auto;
+  height: 100%;
+}
+
+button.spot::before {
+  position: absolute;
+  inset: 8px 8px 0;
+  background: #2f9e44;
+  opacity: 0.55;
+  content: "";
+}
+
+button.spot::after,
+i.spot {
+  border: 2px solid #2f9e44;
+  border-radius: 50%;
+  background: var(--panel);
+}
+
+button.spot::after {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  content: "";
+}
+
+i.spot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 6px;
+  vertical-align: -1px;
+}
+
+button.spot.sure::after,
+i.spot.sure {
+  background: #2f9e44;
+}
+
+button.spot[aria-pressed="true"]::after {
+  outline: 3px solid var(--strong);
 }
 
 .lanes {
@@ -964,7 +1083,7 @@ textarea {
 
 .join-lane,
 .join-lane.close {
-  height: 104px;
+  height: 88px;
   margin: 0;
   overflow: hidden;
   cursor: grab;
@@ -984,22 +1103,76 @@ textarea {
   background: var(--join);
 }
 
+@media (max-height: 800px) {
+  .join-box {
+    gap: 8px;
+    padding-top: 12px;
+  }
+
+  .join-lane {
+    height: 62px;
+  }
+
+  .styles button {
+    padding: 4px;
+  }
+}
+
+@media (max-height: 660px) {
+  .join-box {
+    gap: 6px;
+    max-height: calc(100vh - 16px);
+    padding-top: 6px;
+  }
+
+  .join-box button:not(.spot) {
+    min-height: 30px;
+  }
+
+  .join-lane {
+    height: 54px;
+  }
+
+  .whole {
+    height: 38px;
+  }
+
+  .whole canvas {
+    height: 22px;
+  }
+
+  .styles button {
+    gap: 0;
+    padding: 2px 4px;
+  }
+
+  .styles svg,
+  .star {
+    height: 18px;
+    line-height: 18px;
+  }
+
+  .join-box .actions {
+    padding: 2px 18px 10px;
+  }
+}
+
 .why {
   color: var(--soft);
 }
 
-.why.phrase,
-.why.yours {
+.why.why-phrase,
+.why.why-yours {
   color: #2b7a35;
 }
 
-.why.unsure {
+.why.why-unsure {
   color: var(--warn);
 }
 
 .styles {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   gap: 8px;
 }
 

@@ -21,6 +21,7 @@ Where the rest of this document says something else, this section wins.
 | Leave and start points are remembered per song | Choices are remembered per pair of songs |
 | Saved in `party-mixer.json` in the music folder | Saved in the browser. Line-ups can be saved to a file and opened again. The music folder is only read |
 | A change-over locks one bar ahead | Four seconds ahead |
+| "Earlier" and "Later" move by small steps | In the pop-up they jump to the next good or likely place, shown as dots. Dragging does the rest |
 
 New: at most two tags per song (how big it feels, guessed from its sound, and its kind),
 search in plain words, suggestions for what goes next and for swaps, and a row of bars

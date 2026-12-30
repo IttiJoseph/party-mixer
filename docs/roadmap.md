@@ -46,7 +46,8 @@ runs in the browser too, so songs never leave the computer.
    - hearing previews in headphones while the party plays;
    - correcting the beats during a change-over;
    - working without internet once published;
-   - more places marked as good to jump in or out. Only near-certain ones are shown.
+   - more places that are surely good to jump in or out. The change-over pop-up also shows likely
+     ones, which are only guesses; picking part of a set shows the near-certain ones alone.
 
 [design.md](design.md) starts with what changed since the plan below was written.
 

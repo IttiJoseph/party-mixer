@@ -4,7 +4,7 @@ import { firstStrongBar } from '../analysis/shape';
 import { GLIDE_SECONDS, planMix, type MixPlan } from '../audio/plan';
 import type { Style } from '../audio/play';
 import { barLength, barTime, matchTempo, nearestBar, type Grid } from '../audio/tempo';
-import { LONG, analysisOf, stretchAt, type Look, type Stretch } from '../media/look';
+import { LONG, analysisOf, spots, stretchAt, type Look, type Spot, type Stretch } from '../media/look';
 import type { Choice, Length, Song } from '../night/night';
 import { firstBarInside } from '../song';
 
@@ -44,6 +44,8 @@ export interface Join {
   stretched: boolean;
   /** Whether the speeds could be matched, whatever the style. Undefined if not known. */
   fits?: boolean;
+  /** Both songs keep to their bars, so they can only meet where a bar starts. */
+  onBars: boolean;
   /** The bar lines each song goes by, if any were found. */
   grids: [Grid?, Grid?];
 }
@@ -76,8 +78,33 @@ interface Point {
 
 /** What is known about a moment that was picked by hand, once it is moved to the nearest bar. */
 function known(stretch: Stretch, time: number, byHand: boolean): Point {
+  // Where no bars could be made out, moving it would only take it off the spot.
+  if (stretch.sure.length === 0 && !byHand) return { time, why: 'unsure' };
   const bar = Math.max(nearestBar(stretch.grid, time), firstBarInside(stretch.grid));
   return { time: barTime(stretch.grid, bar), why: byHand ? 'yours' : reasonAt(analysisOf(stretch), bar) };
+}
+
+/** A song can't come in or leave closer to its end than this, in seconds. */
+const LAST = 3;
+/** Two places this close, in seconds, are the same one. */
+const SAME = 1;
+
+/** The places in a song where it could meet the other one, its beginning among them, each at the moment it would really happen. */
+export function meetingSpots({ song, look }: Side, onBars: boolean, shift = 0): Spot[] {
+  if (!look) return [];
+  const landed = [{ time: song.start, sure: false }, ...spots(look)].flatMap(({ time, sure }): Spot[] => {
+    const stretch = shifted(stretchAt(look, time), shift);
+    if (!stretch || stretch.confidence === 0) return [{ time, sure }];
+    const { grid } = stretch;
+    const bar = Math.max(nearestBar(grid, time - shift), firstBarInside(grid));
+    return [{ time: onBars ? barTime(grid, bar) : known(stretch, time - shift, shift !== 0).time, sure }];
+  });
+  const kept: Spot[] = [];
+  for (const spot of landed.sort((a, b) => Number(b.sure) - Number(a.sure))) {
+    const isInside = spot.time >= song.start - SLACK && spot.time <= song.end - LAST;
+    if (isInside && kept.every(({ time }) => Math.abs(time - spot.time) > SAME)) kept.push(spot);
+  }
+  return kept.sort((a, b) => a.time - b.time);
 }
 
 /** The sure bar nearest `time` between two limits. */
@@ -167,7 +194,7 @@ export function planJoin(a: Side, b: Side, choice: Choice, now: Now = {}): Join 
       try {
         const mix = planMix(until, { grid: stretchB!.grid, duration: b.look!.duration }, points, { mustMatch: false, glide });
         const stretched = Math.abs(mix.curve.rate - 1) > SAME_SPEED;
-        return { ...rest, plan: mix, stretched, leave: mix.leaveA, start: mix.startB, why: [leave.why, onBar.why] };
+        return { ...rest, plan: mix, stretched, onBars: true, leave: mix.leaveA, start: mix.startB, why: [leave.why, onBar.why] };
       } catch {
         // There is no whole bar to spare. A crossfade needs none.
         if (style !== 'cut') return plan('fade');
@@ -177,7 +204,7 @@ export function planJoin(a: Side, b: Side, choice: Choice, now: Now = {}): Join 
     const overlap = Math.max(0.05, Math.min(bars * bar, a.song.end - free));
     const curve = { rate: 1, hold: overlap, glide: SHORTEST_GLIDE };
     const own: MixPlan = { bars: overlap / 2, overlap, leaveA: free, startB: start.time, curve, renderSeconds: overlap, joinsOriginal: true };
-    return { ...rest, plan: own, stretched: false, leave: free, start: start.time, why: [leave.why, start.why] };
+    return { ...rest, plan: own, stretched: false, onBars: false, leave: free, start: start.time, why: [leave.why, start.why] };
   };
 
   if (choice.style) return plan(choice.style);

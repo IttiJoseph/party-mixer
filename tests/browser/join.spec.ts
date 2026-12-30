@@ -41,13 +41,10 @@ test('picks a style and a length, which show on the pill and survive a reload', 
   await expect(upNext(page).locator('.pill').first()).toHaveText(/Echo out/);
 });
 
-test('moves where they meet, by buttons and by dragging, and goes back to automatic', async ({ page }) => {
+test('moves where they meet by dragging, and goes back to automatic', async ({ page }) => {
   await style(page, 'Smooth blend').click();
   const leaves = await time(page, 'starts to leave');
-  await button(page, 'Move where it leaves earlier').click();
-  // One bar at this speed.
-  await expect.poll(() => time(page, 'starts to leave')).toBe(leaves - 2);
-  const lane = box(page).getByRole('group', { name: 'Bravo' });
+  const lane = box(page).getByRole('group', { name: 'Bravo', exact: true });
   const comesIn = await time(page, 'comes in');
   const { x, y, width } = (await lane.boundingBox())!;
   await page.mouse.move(x + width * 0.8, y + 50);

@@ -42,3 +42,30 @@ export function firstStrongBar(levels: Float32Array | Uint8Array, grid: Grid, ea
   );
   return earliest + Math.max(found, 0);
 }
+
+/** The music is averaged over this many seconds on either side of a moment, to tell whether it changes there. */
+const SIDE = 4;
+/** Changes closer together than this, in seconds, are taken as one: the biggest. */
+const APART = 6;
+/** By how much the loudness has to change: 1 is twice as loud, or half. */
+const CHANGE = 0.5;
+/** How many moments a second are looked at. */
+const LOOKS = 20;
+
+/** The moments at which the music clearly gets louder or quieter and stays that way, such as a drop or a break. In seconds. */
+export function loudnessChanges(levels: Uint8Array): { time: number; size: number }[] {
+  const sums = new Float64Array(levels.length + 1);
+  levels.forEach((level, i) => (sums[i + 1] = sums[i] + level * level));
+  const side = SIDE * READINGS;
+  // The bit added keeps near silence from counting as a big change.
+  const loud = (from: number) => Math.sqrt((sums[from + side] - sums[from]) / side) + 2;
+  const step = READINGS / LOOKS;
+  const sizes: number[] = [];
+  for (let i = side; i + side <= levels.length; i += step) sizes.push(Math.abs(Math.log2(loud(i) / loud(i - side))));
+  const found = sizes.flatMap((size, i) => (size >= CHANGE ? [{ time: (side + i * step) / READINGS, size }] : []));
+  const kept: typeof found = [];
+  for (const one of found.sort((a, b) => b.size - a.size)) {
+    if (kept.every(({ time }) => Math.abs(time - one.time) >= APART)) kept.push(one);
+  }
+  return kept.sort((a, b) => a.time - b.time);
+}

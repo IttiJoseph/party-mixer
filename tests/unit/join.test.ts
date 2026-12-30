@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
+import { loudnessChanges } from '../../src/analysis/shape';
 import { barTime } from '../../src/audio/tempo';
-import { jumpPoints, stretchAt, type Look, type Stretch } from '../../src/media/look';
+import { jumpPoints, spots, stretchAt, type Look, type Stretch } from '../../src/media/look';
 import type { Song } from '../../src/night/night';
-import { planJoin, type Side } from '../../src/player/join';
+import { meetingSpots, planJoin, type Side } from '../../src/player/join';
 
 /** Bars of 2 seconds, unless told otherwise. A new part starts every 8 bars. */
 function stretch(from: number, to: number, { bpm = 120, sure = 1, offset = 0.5 } = {}): Stretch {
@@ -158,4 +159,43 @@ test('jump points are the sure starts of new parts, once each', () => {
   const near = stretchAt(set!, 1000)!;
   expect(Math.abs((near.from + near.to) / 2 - 1000)).toBeLessThanOrEqual(30);
   expect(barTime(near.grid, 1)).toBeGreaterThanOrEqual(near.from);
+});
+
+/** Loud from 40 to 90 seconds, and quiet around it. */
+const swelling = () => new Uint8Array(200 * 200).map((_, i) => (i >= 40 * 200 && i < 90 * 200 ? 200 : 60));
+
+test('finds the moments where the music gets louder or quieter for good', () => {
+  const found = loudnessChanges(swelling());
+  expect(found.map(({ time }) => time)).toEqual([40, 90]);
+  expect(loudnessChanges(new Uint8Array(200 * 200).fill(200))).toEqual([]);
+  // A short stop is no change, nor is a file of a second or two.
+  expect(loudnessChanges(new Uint8Array(200 * 200).fill(200).fill(0, 20_000, 20_100))).toEqual([]);
+  expect(loudnessChanges(new Uint8Array(300))).toEqual([]);
+});
+
+test('places worth jumping to are the sure ones, and then those where the music seems to change', () => {
+  const sure = whole('a', 200).look!;
+  expect(spots(sure).every((spot) => spot.sure)).toBe(true);
+  expect(spots(sure).map(({ time }) => time)).toEqual(jumpPoints(sure));
+  const vague: Look = { ...look(200, [{ ...stretch(0, 200), sure: [], phrases: [] }]), levels: swelling() };
+  expect(jumpPoints(vague)).toEqual([]);
+  expect(spots(vague)).toEqual([{ time: 40, sure: false }, { time: 90, sure: false }]);
+});
+
+test('every place to meet is where the songs really meet once it is picked', () => {
+  const vague: Side = { song: whole('v', 200).song, look: { ...look(200, [{ ...stretch(0, 200), sure: [], phrases: [] }]), levels: swelling() } };
+  const loud: Side = { ...whole('l', 200, { offset: 0.9 }), look: { ...whole('l', 200, { offset: 0.9 }).look!, levels: swelling() } };
+  for (const other of [vague, loud, whole('w', 200, { bpm: 124 }), part(600, 900)]) {
+    for (const style of ['blend', 'fade', 'echo', 'cut'] as const) {
+      for (const shift of [undefined, [0.07, 0.07] as [number, number]]) {
+        const { onBars } = planJoin(other, other, { style, shift });
+        const places = meetingSpots(other, onBars, shift?.[0]);
+        expect(places.length).toBeGreaterThan(1);
+        for (const { time } of places) {
+          expect(planJoin(whole('a', 200), other, { style, start: time, shift: shift && [0, shift[1]] }).start).toBeCloseTo(time, 5);
+          if (time < other.song.end - 20) expect(planJoin(other, whole('b', 200), { style, leave: time, shift: shift && [shift[0], 0] }).leave).toBeCloseTo(time, 5);
+        }
+      }
+    }
+  }
 });

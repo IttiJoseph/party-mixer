@@ -3,10 +3,10 @@ import { expect, type Page } from '@playwright/test';
 import { BUSY, ROCK, makeSong } from '../unit/songs';
 import { wav, type Buffer } from './sounds';
 
-/** A song with drums and chords, in which a new part starts every 8 bars. */
-export function song(bpm: number, bars: number, seed = 1): Buffer {
+/** A song with drums and chords, in which a new part starts every 8 bars. `levels` says how loud each part is. */
+export function song(bpm: number, bars: number, seed = 1, levels: number[] = []): Buffer {
   const parts = Array.from({ length: Math.ceil(bars / 8) }, (_, i) =>
-    i % 2 ? { bars: 8, chords: [3, 8, 10, 3], drums: BUSY } : { bars: 8, chords: [0, 5, 7, 0], drums: ROCK, level: 0.7 },
+    i % 2 ? { bars: 8, chords: [3, 8, 10, 3], drums: BUSY, level: levels[i] ?? 1 } : { bars: 8, chords: [0, 5, 7, 0], drums: ROCK, level: levels[i] ?? 0.7 },
   );
   return wav(makeSong(parts, { bpm, seed }).mono);
 }
