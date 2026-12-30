@@ -123,6 +123,13 @@ export class Library {
     return place instanceof File ? place : place.getFile();
   }
 
+  /** What a text file next to the music says. */
+  async readNote(name: string): Promise<string> {
+    const place = this.notes.get(name);
+    if (!place) return '';
+    return (place instanceof File ? place : await place.getFile()).text();
+  }
+
   isOpen(id: string): boolean {
     return !this.locked && this.places.has(id);
   }

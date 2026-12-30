@@ -2,8 +2,24 @@ import { expect, test, type Page } from '@playwright/test';
 import { catalog, listened, song, start, titles, upNext } from './night';
 import { text } from './sounds';
 
+const NOTES = `# Notes
+
+## The Long Night, Lisbon
+
+| # | Time | Song and artist | Layered with |
+|---|---|---|---|
+| L-01 | 0:00-1:30 | Eve - Five | 1:00 of noise |
+| L-02 | 1:30-4:00 | Fay - Six | |
+
+## Another evening
+
+| # | Time | Song and artist | Layered with |
+|---|---|---|---|
+| A-01 | 0:20-1:30 | Wrong | |
+`;
+
 /** 12 minutes, with a new part every 16 s. */
-const FILES = { 'Long night.wav': song(120, 360), 'Alpha.wav': song(120, 24), 'tracks.txt': text('Tracklist\n0:00 Ann - One\n1:40 Bob - Two\n2:50 ID\n6:00 Dee - Four\n') };
+const FILES = { 'Long night.wav': song(120, 360), 'Alpha.wav': song(120, 24), 'tracks.txt': text('Tracklist\n0:00 Ann - One\n1:40 Bob - Two\n2:50 ID\n6:00 Dee - Four\n'), 'notes.md': text(NOTES) };
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const lane = (page: Page) => page.getByRole('group', { name: 'The whole set' });
 const slider = (page: Page, name: string) => lane(page).getByRole('slider', { name });
@@ -81,6 +97,15 @@ test('cuts with C while it plays', async ({ page }) => {
   await button(page, 'Stop').click();
   await button(page, 'Join song 2 to the one before').click();
   await expect(list).toHaveCount(0);
+});
+
+test('finds the songs of this set in notes that lie next to the music', async ({ page }) => {
+  await pick(page, 20, 300);
+  await button(page, 'Use the 2 songs from your notes').click();
+  const names = page.getByRole('list', { name: 'Songs in this part' }).locator('input');
+  await expect(names).toHaveCount(2);
+  await expect(names.nth(0)).toHaveValue('Eve - Five');
+  await expect(names.nth(1)).toHaveValue('Fay - Six');
 });
 
 test('cuts with a track list, and the pieces go in the queue as one block', async ({ page }) => {

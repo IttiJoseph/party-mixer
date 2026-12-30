@@ -6,7 +6,7 @@ import { barTime } from '../audio/tempo';
 import { jumpPoints } from '../media/look';
 import { insert, newKey, savePart, type Entry } from '../night/night';
 import { SHORTEST, changeMark, cut, draftOf, isCut, marksIn, songsOf, uncut, type Draft, type Mark } from '../night/pieces';
-import { readTracks } from '../night/tracks';
+import { readTracks, tracksAbout, type Track } from '../night/tracks';
 import { TagChips, type TagMenuAt } from './bits';
 import { drawWave, scaleFor } from './wave';
 import { clock, count, howLong } from './words';
@@ -133,6 +133,28 @@ export function SetView({ app, entry, openTags, close }: Props) {
       preview.stop();
     };
   }, []);
+
+  // Notes next to the music may have the songs of this very set.
+  const [noted, setNoted] = useState<{ name: string; tracks: Track[] }>();
+  const { notes } = app.library;
+  useEffect(() => {
+    let isGone = false;
+    void (async () => {
+      for (const name of notes.keys()) {
+        const tracks = await app.library.readNote(name).then((text) => tracksAbout(text, setTitle), () => undefined);
+        if (tracks && !isGone) return setNoted({ name, tracks });
+      }
+    })();
+    return () => {
+      isGone = true;
+    };
+  }, [notes.size, setTitle]);
+
+  function cutWith(marks: Mark[]): void {
+    const next = { ...draft!, marks };
+    change(next);
+    if (!isCut(next)) setDone('None of those songs start inside the part you picked.');
+  }
 
   function leave(): void {
     preview.stop();
@@ -296,6 +318,9 @@ export function SetView({ app, entry, openTags, close }: Props) {
             <h2>3 · Cut it into songs, if you like, so you can drop one later</h2>
             <button type="button" disabled={position === undefined} title="Plays first: click in the picture, then press C where a song starts" onClick={cutHere}>✂ Cut here while it plays (press C)</button>
             <button type="button" onClick={() => setPasting(true)}>Paste a track list with times</button>
+            {noted && (
+              <button type="button" title={`From “${noted.name}”, next to your music`} onClick={() => cutWith(noted.tracks.map(markOf))}>Use the {noted.tracks.length} songs from your notes</button>
+            )}
             {look && look.chapters.length > 1 && (
               <button type="button" onClick={() => change({ ...draft, marks: look.chapters.map(({ at, title }) => ({ at, title })) })}>Use the {look.chapters.length} songs marked in the file</button>
             )}
@@ -333,12 +358,11 @@ export function SetView({ app, entry, openTags, close }: Props) {
       {pasting && draft && (
         <PasteList
           app={app}
+          set={setTitle}
           close={() => setPasting(false)}
           use={(marks) => {
-            const next = { ...draft, marks };
-            change(next);
+            cutWith(marks);
             setPasting(false);
-            if (!isCut(next)) setDone('None of those songs start inside the part you picked.');
           }}
         />
       )}
@@ -374,13 +398,15 @@ function Wave({ levels, from, to, scale, picked }: { levels?: Uint8Array; from: 
   return <canvas ref={canvas} aria-hidden="true" />;
 }
 
+const markOf = ({ at, title }: Track): Mark => ({ at, ...(title && { title }) });
+
 /** Takes a track list, pasted or from a text file that lies next to the music. */
-function PasteList({ app, use, close }: { app: App; use(marks: Mark[]): void; close(): void }) {
+function PasteList({ app, set, use, close }: { app: App; set: string; use(marks: Mark[]): void; close(): void }) {
   const [text, setText] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => area.current!.focus(), []);
-  const tracks = readTracks(text);
-  const notes = [...app.library.notes.entries()];
+  const tracks = readTracks(text, set);
+  const notes = [...app.library.notes.keys()];
   return (
     <div class="shade" onPointerDown={(event) => event.target === event.currentTarget && close()} onKeyDown={(event) => event.key === 'Escape' && close()}>
       <div class="box" role="dialog" aria-label="Track list">
@@ -390,15 +416,15 @@ function PasteList({ app, use, close }: { app: App; use(marks: Mark[]): void; cl
         {notes.length > 0 && (
           <div class="choices">
             <span class="label">Or from a file next to your music:</span>
-            {notes.map(([name, place]) => (
-              <button type="button" class="tag" key={name} onClick={async () => setText(await (place instanceof File ? place : await place.getFile()).text())}>{name}</button>
+            {notes.map((name) => (
+              <button type="button" class="tag" key={name} onClick={() => void app.library.readNote(name).then(setText, () => app.say('That file can’t be read.'))}>{name}</button>
             ))}
           </div>
         )}
         <div class="actions">
-          <span class="soft">{text.trim() === '' ? '' : tracks.length > 0 ? `${count(tracks.length, 'song')} found` : 'No times found in this.'}</span>
+          <span class="soft">{text.trim() === '' ? '' : tracks.length > 0 ? `${count(tracks.length, 'song')} found` : 'No times found for this set.'}</span>
           <button type="button" onClick={close}>Never mind</button>
-          <button type="button" class="main" disabled={tracks.length === 0} onClick={() => use(tracks.map(({ at, title }) => ({ at, ...(title && { title }) })))}>Cut the part with this</button>
+          <button type="button" class="main" disabled={tracks.length === 0} onClick={() => use(tracks.map(markOf))}>Cut the part with this</button>
         </div>
       </div>
     </div>
