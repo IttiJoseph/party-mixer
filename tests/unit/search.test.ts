@@ -4,7 +4,7 @@ import { likeness, search, slips } from '../../src/night/search';
 import { compare, fitsBetween, goesAfter, type Traits } from '../../src/night/suggest';
 
 const ALL = [
-  { title: 'Moonlit Kalandar (Late Remix)', artist: 'Asha Test', size: 'groove', energy: 0, kind: 'Bollywood' },
+  { title: 'Moonlit Bandani (Late Remix)', artist: 'Asha Test', size: 'groove', energy: 0, kind: 'Bollywood' },
   { title: 'Quiet River', size: 'mellow', energy: -0.6, kind: 'Bollywood' },
   { title: 'Chill Pill', size: 'hype', energy: 0.7, kind: 'Hip hop' },
   { title: 'Night Bus', size: 'hype', energy: 0.9, kind: 'DnB' },
@@ -16,8 +16,8 @@ const find = (text: string, from?: Traits) => search(text, [...ALL], KINDS, from
 describe('search', () => {
   it.each([
     ['moonlit', ['Moonlit']],
-    ['moonlight kalander', ['Moonlit']],
-    ['qalandar', ['Moonlit']],
+    ['moonlight bandany', ['Moonlit']],
+    ['pandani', ['Moonlit']],
     ['asha', ['Moonlit']],
     ['nigth bus', ['Night']],
     ['pap', ['Paper']],
