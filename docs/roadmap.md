@@ -8,6 +8,9 @@ You're hosting a party. You walk up to the laptop, line up a few songs, choose
 how each one leads into the next, and go back to your guests. The app matches the
 tempos and plays the transitions. You don't need to know how to DJ.
 
+The music is mostly hip-hop, rap, pop and dance from the 2000s, drum and bass, and
+Bollywood from the 2000s and 2010s.
+
 - [Full design](design.md): what the
   app does and why.
 - [Clickable mockup](mockups/queue-layouts.html): download it and open it in a
@@ -118,8 +121,8 @@ Ordinary songs have one section. DJ-set clips can have several.
   needs a half-beat correction, not only a whole-beat one.
 - **The tempo finder can be confidently wrong** in short stretches with little
   drumming, so its confidence score is only a hint. The real song scanning replaces it.
-- **It doesn't know which beat starts a bar.** Mixxx's analysis library includes a
-  bar finder worth trying first: `lib/qm-dsp/dsp/tempotracking/DownBeat.cpp`.
+- **It now finds where bars start, or says that it isn't sure.** See
+  [what was tested](jump-points.md). It still needs listening to, above all with Bollywood songs.
 - **Prepare the audio ahead of time.** A minute takes about a second, and nothing
   heavy happens during playback.
 - **Playing continuously needs new code.** `scheduleMix` starts its own first song,

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { findGrid } from '../../src/analysis/grid';
+import { alignGrid, findGrid } from '../../src/analysis/grid';
 
 const RATE = 44100;
 
@@ -79,4 +79,15 @@ test('has no confidence in silence', () => {
   const grid = findGrid(new Float32Array(10 * RATE), RATE, 0, 10);
   expect(grid.confidence).toBe(0);
   expect(grid.bpm).toBeGreaterThan(0);
+});
+
+test('lines a slightly wrong grid up with the hits', () => {
+  const found = alignGrid(drums(90, 87.3, 0.37), RATE, { bpm: 87.32, firstBar: 0.4 }, 20, 70)!;
+  expect(found.bpm).toBeCloseTo(87.3, 1);
+  for (const beat of [0, 40, 120]) expect(offBeat(found, 0.37 + (beat * 60) / 87.3)).toBeLessThan(0.01);
+});
+
+test('refuses a grid that the hits don’t fall on', () => {
+  expect(alignGrid(drums(90, 87.3, 0.37), RATE, { bpm: 87.3, firstBar: 0.37 + 0.09 }, 20, 70)).toBeUndefined();
+  expect(alignGrid(new Float32Array(90 * RATE), RATE, { bpm: 120, firstBar: 0 }, 20, 70)).toBeUndefined();
 });
