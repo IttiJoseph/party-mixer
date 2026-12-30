@@ -4,6 +4,7 @@ import { planMix, type MixPlan } from '../../src/audio/plan';
 import { scheduleMix, type Style, type Track } from '../../src/audio/play';
 import { prepareIncoming, type Prepared } from '../../src/audio/prepare';
 import { Repeat } from '../../src/audio/repeat';
+import { Reader } from '../../src/media/reader';
 
 const CLICK_SECONDS = 0.03;
 const CLICK_DECAY = 0.006;
@@ -81,7 +82,7 @@ async function renderMix(
   return { audio: await context.startRendering(), mixAt, endsAt };
 }
 
-const helpers = { clicks, clickTimes, tone, peak, planMix, prepareIncoming, scheduleMix, renderMix, timeAt, Repeat };
+const helpers = { clicks, clickTimes, tone, peak, planMix, prepareIncoming, scheduleMix, renderMix, timeAt, Repeat, Reader };
 
 declare global {
   interface Window {

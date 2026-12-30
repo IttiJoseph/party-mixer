@@ -11,5 +11,5 @@ export default defineConfig({
     channel: 'chrome',
     launchOptions: { args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] },
   },
-  webServer: { command: 'npx vite --port 5199 --strictPort', url: URL },
+  webServer: { command: 'npx vite --port 5199 --strictPort', url: URL, reuseExistingServer: true },
 });
