@@ -147,6 +147,27 @@ test('a part being picked is still there after a reload', async ({ page }) => {
   await expect.poll(() => at(page, 'Start of the part')).toBe(from);
 });
 
+test('taking out the next piece while the set plays gives a change-over in its place', async ({ page }) => {
+  await pick(page, 20, 600);
+  await button(page, 'Paste a track list').click();
+  await page.getByLabel('The track list').fill('0:00 One\n3:00 Two\n5:00 Three');
+  await button(page, 'Cut the part with this').click();
+  await button(page, 'Add to queue').click();
+  await button(page, 'Back').click();
+  await button(page, 'Start the music').click();
+  await expect.poll(() => titles(page)).toEqual(['Two', 'Three']);
+  await expect(page.getByText('the set goes on in')).toBeVisible();
+  await expect(upNext(page).locator('.pill')).toHaveCount(0);
+  await button(page, 'Take out Two').click();
+  await expect.poll(() => titles(page), { timeout: 1000 }).toEqual(['Three']);
+  await expect(upNext(page).locator('.pill')).toHaveCount(1);
+  await expect(upNext(page).getByText('as recorded, nothing to do')).toHaveCount(0);
+  await expect(page.getByText('next change-over in')).toBeVisible();
+  await expect(upNext(page).locator('.pill')).toContainText('ready');
+  await button(page, 'Undo taking out Two').or(button(page, /Undo/)).first().click();
+  await expect(page.getByText('the set goes on in')).toBeVisible();
+});
+
 test('a block taken hold of by its name can be deleted with a key', async ({ page }) => {
   await pick(page, 20, 300);
   await button(page, 'Use the 2 songs from your notes').click();
