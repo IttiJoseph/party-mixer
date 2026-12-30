@@ -1,5 +1,5 @@
 import { chromium, expect, test, type Locator, type Page } from '@playwright/test';
-import { catalog, listened, offered, queued, song, start, titles, upNext } from './night';
+import { catalog, fillFolder, listened, offered, queued, song, start, titles, upNext } from './night';
 import { text } from './sounds';
 
 const FILES = { 'Alpha.wav': song(120, 24, 1), '02 Bravo.wav': song(124, 24, 2), 'Charlie.wav': song(140, 24, 3), 'broken.mp3': text('nothing'), 'notes.pdf': text('nothing') };
@@ -104,6 +104,28 @@ test('everything is still there after a reload', async ({ page }) => {
   await button(page, 'Line-ups').click();
   await page.getByRole('dialog').getByRole('button', { name: /^Saturday/ }).click();
   await expect.poll(() => titles(page)).toEqual(['Alpha', 'Charlie']);
+});
+
+test('a file that can’t be opened doesn’t keep the others out', async ({ page }) => {
+  await page.evaluate(() => {
+    const { getFile } = FileSystemFileHandle.prototype;
+    FileSystemFileHandle.prototype.getFile = function () {
+      return this.name === '02 Bravo.wav' ? Promise.reject(new DOMException('Gone', 'NotFoundError')) : getFile.call(this);
+    };
+  });
+  await fillFolder(page, { 'Echo.wav': song(120, 8, 9) });
+  await catalog(page).getByRole('button', { name: '+ Folder' }).click();
+  await expect(offered(page, 'Echo')).toBeVisible();
+});
+
+test('says so when what was saved can’t be opened', async ({ page }) => {
+  await page.addInitScript(() => {
+    indexedDB.open = () => {
+      throw new DOMException('Broken', 'UnknownError');
+    };
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
 /** Saves what is known about more files, as if many had been added. */

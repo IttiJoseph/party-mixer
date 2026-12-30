@@ -242,3 +242,21 @@ test('a block is never split, and no row is ever doubled', () => {
     expect(Object.keys(blocks).sort()).toEqual([...new Set(starts)].sort() as string[]);
   }
 });
+
+test('a piece that comes back to its block by hand is no longer taken out', () => {
+  let night = add(EMPTY, song('A'), set(3));
+  const block = night.queue[1].block!;
+  const [two] = keys(night, '2');
+  night = move(night, [two], { at: 0 });
+  expect(night.blocks[block].out).toHaveLength(1);
+  night = move(night, [two], { at: at(night, '3'), inside: block });
+  expect(night.blocks[block].out).toHaveLength(0);
+  expect(look(night)).toBe(look(add(EMPTY, song('A'), set(3))));
+});
+
+test('dropping a song where it is isn’t an edit', () => {
+  const night = add(EMPTY, song('A'), set(3), song('B'));
+  const { block } = night.queue[1];
+  for (const [titles, spot] of [['A', 0], ['A', 1], ['B', 4], ['B', 5], ['1 2 3', 1], ['1 2 3', 3]] as const) expect(move(night, keys(night, titles), { at: spot })).toBe(night);
+  expect(move(night, keys(night, '2'), { at: 2, inside: block })).toBe(night);
+});

@@ -147,6 +147,17 @@ test('a part being picked is still there after a reload', async ({ page }) => {
   await expect.poll(() => at(page, 'Start of the part')).toBe(from);
 });
 
+test('a block taken hold of by its name can be deleted with a key', async ({ page }) => {
+  await pick(page, 20, 300);
+  await button(page, 'Use the 2 songs from your notes').click();
+  await button(page, 'Add to queue').click();
+  await button(page, 'Back').click();
+  await expect.poll(() => titles(page)).toHaveLength(2);
+  await upNext(page).locator('.block .head .title').click();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => titles(page)).toEqual([]);
+});
+
 test('an older version kept for the set doesn’t replace a newer one', async ({ page }) => {
   await pick(page, 200, 400);
   await page.getByLabel('Call it').fill('Good bit');

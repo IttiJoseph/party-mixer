@@ -16,6 +16,10 @@ export const LOCK = 4;
 /** The least time to line one up in, once its sound is ready, and before that. */
 const SOONEST = 1;
 const GET_READY = 2.5;
+/** When the song before is over already, the next one starts this soon after its sound is there. */
+const AT_ONCE = 0.3;
+/** With less than this left of a song and the next one not ready, its plain start is fetched too, to be on the safe side. */
+const HURRY = 15;
 /** A song that has to wait for the one before to get back to its own speed needs this much left after that. */
 const ROOM = 12;
 /** In an emergency, a song goes on this long past its picked end. */
@@ -46,6 +50,7 @@ export interface Host {
 /** The start of the next song, being fetched or done. */
 interface Made {
   key: string;
+  row: Row;
   lead?: Lead;
   prepared?: Prepared;
   dropped: boolean;
@@ -60,6 +65,8 @@ interface Next {
   /** Undefined when it only starts once the song before has run out. */
   join?: Join | 'recorded';
   made?: Made;
+  /** The least time it is lined up ahead. */
+  least: number;
 }
 
 /** A song on its way out. */
@@ -71,6 +78,7 @@ interface Leaving {
 
 const onSample = (time: number) => Math.round(time * RATE) / RATE;
 const isReady = (made?: Made) => Boolean(made?.lead ?? made?.prepared);
+const isFor = ({ row }: Made, { key, file, start }: Row) => row.key === key && row.file === file && row.start === start;
 
 export class Player {
   /** The song that is on, and the one taking over from it once that can't be changed any more. */
@@ -86,6 +94,8 @@ export class Player {
   private turnAt = 0;
   private next?: Next;
   private made?: Made;
+  /** The plain start of the next song, in case the change-over isn't ready in time. */
+  private spare?: Made;
   private soon = false;
   private tries = 0;
   /** When the music stops, once that is certain. */
@@ -219,7 +229,7 @@ export class Player {
     const [voice, on, old] = [this.voice!, this.on!, this.next];
     const usual = this.host.join(on, row);
     const same = old && old.row.key === row.key && old.row.start === row.start && old.usual === usual && old.soon === this.soon;
-    if (same && (old.join === 'recorded' || old.at >= now + (isReady(old.made) ? SOONEST / 4 : SOONEST))) {
+    if (same && (old.join === 'recorded' || old.at >= now + (isReady(old.made) ? old.least / 4 : old.least))) {
       // Its tags may have changed.
       old.row = row;
       return old;
@@ -227,8 +237,14 @@ export class Player {
     if (same) this.tries++;
     else this.tries = 0;
 
-    const next = { row, usual, soon: this.soon };
-    if (this.ending !== undefined) return this.keep({ ...next, at: Math.max(this.ending, now + SOONEST), made: this.lead(row, row.start) });
+    const next = { row, usual, soon: this.soon, least: SOONEST };
+    /** The song before is all but over, so the next just starts, with whatever is there. */
+    const justStart = (over: number) => {
+      const spare = this.makeSpare(row);
+      const made = !isReady(spare) && this.made?.lead && isFor(this.made, row) ? this.made : spare;
+      return this.keep({ ...next, at: onSample(Math.max(over, now + AT_ONCE)), made, least: AT_ONCE });
+    };
+    if (this.ending !== undefined) return justStart(this.ending);
     if (usual === 'recorded' && !this.soon) {
       this.dropMade();
       return this.keep({ ...next, at: voice.timeOf(row.start), join: 'recorded' });
@@ -251,12 +267,9 @@ export class Player {
       join = this.host.plan(from, row, { earliest, soon: this.soon, unsteady });
     }
     const at = onSample(voice.timeOf(join.leave));
-    if (at < free - 0.05) {
-      // The song before is all but over, so the next just starts.
-      const over = Math.max(voice.timeOf(end), now + SOONEST);
-      return this.keep({ ...next, at: onSample(over), made: this.lead(row, row.start) });
-    }
+    if (at < free - 0.05) return justStart(voice.timeOf(end));
     const made = join.stretched ? this.prepare(row, join) : this.lead(row, join.start);
+    if (!isReady(made) && voice.timeOf(end) - now < HURRY) this.makeSpare(row);
     return this.keep({ ...next, at, join, made });
   }
 
@@ -270,6 +283,7 @@ export class Player {
   private carryOn({ row, at }: Next): void {
     this.coming = row;
     this.turnAt = at;
+    this.dropSpare();
     this.taken(row);
   }
 
@@ -293,7 +307,10 @@ export class Player {
       this.voice = voice;
     }
     // Its sound belongs to the voice now.
-    this.made = undefined;
+    if (this.made === made) this.made = undefined;
+    if (this.spare === made) this.spare = undefined;
+    this.dropMade();
+    this.dropSpare();
     this.coming = row;
     this.ending = undefined;
     this.voice!.pump();
@@ -314,6 +331,7 @@ export class Player {
     this.voice = new Voice(ctx, out, sounds, row.file, host.duration(row.file), gain);
     this.voice.play(at, lead);
     // From the middle of a song, a sudden start would click.
+    this.voice.strip.volume.value = 0;
     this.voice.strip.volume.setValueAtTime(0, at);
     this.voice.strip.volume.linearRampToValueAtTime(gain, at + 0.02);
     this.voice.pump();
@@ -358,18 +376,31 @@ export class Player {
     });
   }
 
+  /** The same from where it was picked to start, kept beside whatever else is tried. */
+  private makeSpare(row: Row): Made {
+    if (this.spare && isFor(this.spare, row)) return this.spare;
+    this.dropSpare();
+    return (this.spare = this.work({ key: '', row, dropped: false }, async (made) => {
+      const lead = await fetchLead(this.sounds, row.file, row.start);
+      if (made.dropped) lead.stream.close();
+      else made.lead = lead;
+    }));
+  }
+
   private make(key: string, row: Row, work: (made: Made) => Promise<void>): Made {
     if (this.made?.key === key) return this.made;
     this.dropMade();
-    const made: Made = { key, dropped: false };
-    this.made = made;
+    return (this.made = this.work({ key, row, dropped: false }, work));
+  }
+
+  private work(made: Made, work: (made: Made) => Promise<void>): Made {
     work(made).then(
       () => !made.dropped && this.host.changed(),
       (error) => {
         if (made.dropped) return;
         console.error(error);
         this.forget();
-        this.host.failed(row.file);
+        this.host.failed(made.row.file);
       },
     );
     return made;
@@ -382,8 +413,16 @@ export class Player {
     this.made = undefined;
   }
 
+  private dropSpare(): void {
+    if (!this.spare) return;
+    this.spare.dropped = true;
+    this.spare.lead?.stream.close();
+    this.spare = undefined;
+  }
+
   private forget(): void {
     this.next = undefined;
     this.dropMade();
+    this.dropSpare();
   }
 }

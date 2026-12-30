@@ -87,14 +87,14 @@ export class Library {
     await this.rescan();
   }
 
-  async addFolders(folders: Folder[]): Promise<void> {
+  async addFolders(folders: Folder[]): Promise<boolean> {
     for (const folder of folders) {
       const known = await Promise.all(this.folders.map((other) => other.isSameEntry(folder)));
       if (!known.includes(true)) this.folders = [...this.folders, folder];
     }
     this.save();
     // Even if they were known, to pick up new songs.
-    await this.scan(folders);
+    return this.scan(folders);
   }
 
   /** Files that came without a lasting way to open them. They have to be added again after a reload. */
@@ -142,7 +142,11 @@ export class Library {
         const found: { file: File; place: Place }[] = [];
         for await (const handle of walk(folder)) {
           if (NOTES.test(handle.name)) this.notes.set(handle.name, handle);
-          else if (SOUND.test(handle.name)) found.push({ file: await handle.getFile(), place: handle });
+          else if (SOUND.test(handle.name)) {
+            // One that can't be opened, or is gone by now, mustn't keep the others out.
+            const file = await handle.getFile().catch((error: unknown) => console.error(error));
+            if (file) found.push({ file, place: handle });
+          }
         }
         await this.take(found);
       } catch (error) {

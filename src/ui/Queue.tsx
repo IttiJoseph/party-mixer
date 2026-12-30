@@ -221,6 +221,7 @@ export function Queue({ app, steps, selected, select, openTags, openJoin, swap, 
         <div
           class="head"
           data-head={block}
+          tabIndex={0}
           draggable
           onDragStart={(event) => startDrag(event, { from: 'queue', keys: own }, title)}
           onDragEnd={() => {

@@ -25,7 +25,9 @@ interface Held {
   position: number;
 }
 
-/** How often that is noted while playing, in milliseconds. */
+/** How long a file that couldn't be read is passed over before it's tried again. */
+const SECOND_CHANCE_MS = 10_000;
+/** How often what is playing is noted, in milliseconds. */
 const NOTE_EVERY_MS = 3000;
 
 export class App {
@@ -47,7 +49,8 @@ export class App {
   private readonly gone = new Set<string>();
   private readonly listeners = new Set<() => void>();
   /** Files that turned out not to play. They are passed over until the folders are opened again. */
-  private readonly broken = new Set<string>();
+  /** Files that couldn't be played just now, and how often that happened. */
+  private readonly broken = new Map<string, number>();
   private readonly heardToday = new Set<string>();
   private held?: Held;
   private noted = 0;
@@ -65,8 +68,11 @@ export class App {
       gain: (file) => (this.library.looks.get(file) ?? this.library.partial.get(file))?.gain ?? 1,
       took: ({ key }) => this.took(key),
       failed: (file) => {
-        this.broken.add(file);
+        const times = (this.broken.get(file) ?? 0) + 1;
+        this.broken.set(file, times);
         this.changed();
+        // A disk may only have been asleep, so it gets one more chance.
+        if (times === 1) setTimeout(() => this.broken.get(file) === 1 && (this.broken.set(file, 0), this.changed()), SECOND_CHANCE_MS);
       },
       changed: () => this.changed(),
     },
@@ -144,6 +150,8 @@ export class App {
     const row = this.night.queue.find((song) => song.key === key);
     if (row) this.heardToday.add(`${row.file}@${row.start}`);
     this.gone.add(key);
+    // First, or it would be saved nowhere for a moment.
+    this.noteDown(true);
     this.history = { ...this.history, night: played(this.night, this.gone) };
     this.save();
     this.changed();
@@ -237,6 +245,7 @@ export class App {
     if (this.starting) return;
     this.starting = true;
     this.message = '';
+    this.broken.clear();
     this.preview.stop();
     try {
       if (this.live.player?.on) return this.live.resume();
@@ -335,20 +344,25 @@ export class App {
   problemOf({ file }: Song): string | undefined {
     const known = this.library.files.get(file);
     if (!known || known.problem === 'missing') return this.library.locked ? undefined : 'can’t find this file';
-    return known.problem === 'unreadable' || this.broken.has(file) ? 'can’t play this file' : undefined;
+    return known.problem === 'unreadable' || this.broken.get(file) ? 'can’t play this file' : undefined;
   }
 
   /** Lets the host choose a folder of music, or files where the browser has no folder chooser. */
   async addFolder(): Promise<void> {
     if (!window.showDirectoryPicker) return this.askForFiles(true);
     const folder = await window.showDirectoryPicker({ mode: 'read', startIn: 'downloads' }).catch(notChosen);
-    if (folder) await this.library.addFolders([folder]);
+    if (folder) await this.add([folder]);
   }
 
   async addFiles(): Promise<void> {
     if (!window.showOpenFilePicker) return this.askForFiles(false);
     const files = await window.showOpenFilePicker({ multiple: true, startIn: 'downloads' }).catch(notChosen);
-    if (files) await this.library.addFolders(files);
+    if (files) await this.add(files);
+  }
+
+  private async add(folders: Parameters<Library['addFolders']>[0]): Promise<void> {
+    this.broken.clear();
+    if (!(await this.library.addFolders(folders))) this.say('Not all of that could be read. Try adding it again.');
   }
 
   private askForFiles(folder: boolean): void {

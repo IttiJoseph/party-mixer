@@ -6,6 +6,8 @@ import { RATE, resampler, type Resampler } from './resample';
 const RUN_UP = 0.25;
 /** Pieces whose times are off by less than this follow straight on. Some files round their times. */
 const ROUNDED = 0.002;
+/** A file that ends this much sooner than it says, in seconds, isn't all there. */
+const MISSING = 2;
 
 export interface Facts {
   duration: number;
@@ -64,11 +66,14 @@ export class Reader {
    * The sound from sample `from` on, `size` samples at a time, without end: silence follows the song.
    * It is all decoded in one go. Some files hold noise that comes out a little different each time it
    * is decoded, so pieces from separate goes wouldn't join up exactly.
+   * Fails where a file breaks off before its time, such as half a download.
    */
   async *stream(from: number, size: number): AsyncGenerator<Stereo, void> {
     const pieces = this.decode(this.rates.needs(from, from + size)[0] / this.oldRate - RUN_UP);
     let kept: Piece[] = [];
     let more = true;
+    let reached = 0;
+    const { duration } = this.facts;
     try {
       for (let start = from; ; start += size) {
         const [first, last] = this.rates.needs(start, start + size);
@@ -76,8 +81,12 @@ export class Reader {
         while (more && (kept.length === 0 || endOf(kept[kept.length - 1]) < last)) {
           const { value, done } = await pieces.next();
           if (done) more = false;
-          else if (endOf(value) > first) kept.push(value);
+          else {
+            reached = endOf(value);
+            if (reached > first) kept.push(value);
+          }
         }
+        if (!more && last > reached + ROUNDED * this.oldRate && duration - reached / this.oldRate > MISSING && first / this.oldRate < duration) throw new Error('The file breaks off here');
         const side = (which: 0 | 1) => {
           const old = new Float32Array(last - first);
           for (const { sides, at } of kept) {

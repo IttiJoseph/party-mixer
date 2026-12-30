@@ -148,3 +148,21 @@ test('very short pieces, quick skips and slow disks don’t stop the music', asy
   expect(late).toBe(0);
   expect(on.length).toBeGreaterThan(6);
 });
+
+test('no change-over starts with a click, whenever it starts', async ({ page }) => {
+  // Times are rounded to whole samples, so many are tried.
+  const files = { a: { duration: 240, hz: 100 }, b: { duration: 240, hz: 80 } };
+  for (let i = 0; i < 16; i++) {
+    const end = 12 + i / 10;
+    const { flaws } = await play(page, { files, queue: [{ file: 'a', start: 0, end }, { file: 'b', start: 30.003, end: 90 }], seconds: 15 }, [0.2, 14]);
+    expect(flaws!.jump, `after ${end} s`).toBeLessThan(2 * SMOOTH);
+  }
+});
+
+test('a song added at the last moment still starts in time from a slow disk', async ({ page }) => {
+  const files = { a: { duration: 240, hz: 100, known: true, grid: 120 }, b: { duration: 240, hz: 80, known: true, grid: 126, lag: 2.5 } };
+  const night = { files, queue: [{ file: 'a', start: 200, end: 240 }], acts: [{ at: 34, insert: { file: 'b', start: 10.3, end: 100 } }], seconds: 48, pace: 50 };
+  const { flaws, on } = await play(page, night, [0.2, 47]);
+  expect(on.map(({ row }) => row)).toEqual(['a', 'b']);
+  expect(flaws!.silence).toBeLessThan(0.1);
+});

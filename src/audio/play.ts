@@ -97,6 +97,8 @@ export function crossOver(
   { mixAt, overlap, bars }: { mixAt: number; overlap: number; bars: number },
 ): { mute(at: number): void; release(): void } {
   const half = overlap / 2;
+  // Times are rounded, so its sound may start a sample before its fade does. That sample would be a click.
+  b.volume.value = 0;
   if (style === 'bass') {
     a.bass.gain.setValueAtTime(0, mixAt + half);
     a.bass.gain.linearRampToValueAtTime(NO_BASS, mixAt + half + BASS_SWAP);

@@ -50,3 +50,26 @@ test('carries on where it was after a reload', async ({ page }) => {
   await expect(now(page)).toContainText(/0:(0[5-9]|1\d) played/);
   expect(await titles(page)).toEqual(['Bravo', 'Charlie']);
 });
+
+test('a song that is just about to play isn’t lost when the page closes', async ({ page }) => {
+  await page.waitForTimeout(3500);
+  await button(page, 'Skip to next').click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-row]').length === 1, undefined, { polling: 20, timeout: 20_000 });
+  await page.reload();
+  await listened(page);
+  await expect(now(page)).toContainText('Bravo');
+  await expect.poll(() => titles(page)).toEqual(['Charlie']);
+});
+
+test('a file that can’t be read for a moment gets another chance', async ({ page }) => {
+  await page.evaluate(() => {
+    const { getFile } = FileSystemFileHandle.prototype;
+    let fails = 1;
+    FileSystemFileHandle.prototype.getFile = function () {
+      return this.name === 'Charlie.wav' && fails-- > 0 ? Promise.reject(new DOMException('The disk is asleep', 'NotReadableError')) : getFile.call(this);
+    };
+  });
+  await button(page, 'Take out Bravo').click();
+  await expect(queued(page, 'Charlie')).toContainText('can’t play this file');
+  await expect(queued(page, 'Charlie')).not.toContainText('can’t play this file', { timeout: 15_000 });
+});

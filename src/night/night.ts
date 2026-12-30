@@ -189,7 +189,16 @@ export function move(night: Night, keys: string[], { at, inside }: Spot): Night 
   const queue = place(rest, moving, spot);
   const placed = queue.map((row) => (parted.includes(row) && !joinsOwn(rest, row, spot) ? loosen(row) : row));
   const left = parted.filter((row) => placed.some(({ key, block }) => key === row.key && block !== row.block));
-  return tidy(takeOut({ ...night, queue: placed }, left));
+  const next = tidy(takeOut({ ...night, queue: placed.map((row) => reunite(night, row)) }, left));
+  const isSame = next.queue.every((row, i) => row.key === night.queue[i].key && row.block === night.queue[i].block);
+  return isSame ? night : next;
+}
+
+/** A piece that comes back to the block it was taken out of is a piece of it again. */
+function reunite(night: Night, row: Row): Row {
+  if (row.block === undefined || row.place !== undefined) return row;
+  const was = night.blocks[row.block]?.out.find(({ key }) => key === row.key);
+  return was ? { ...row, place: was.place } : row;
 }
 
 /** Whether a piece that was moved came down inside the block it is from. */

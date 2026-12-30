@@ -49,3 +49,23 @@ test('refuses a file without sound', async ({ page }) => {
   const failed = page.evaluate((bytes) => window.h.Reader.open(new Blob([new Uint8Array(bytes)])), [...text('not music')]);
   await expect(failed).rejects.toThrow();
 });
+
+test('says so when a file breaks off before its time, instead of going on in silence', async ({ page }) => {
+  const { duration, heard, error } = await page.evaluate(async () => {
+    const reader = await window.h.Reader.open(await window.h.halfFile(60));
+    let heard = 0;
+    try {
+      for await (const [left] of reader.stream(0, 5 * 48000)) {
+        if (left.subarray(-4800).every((v) => Math.abs(v) < 1e-3) || heard > 70) break;
+        heard += 5;
+      }
+      return { duration: reader.facts.duration, heard, error: '' };
+    } catch (problem) {
+      return { duration: reader.facts.duration, heard, error: String(problem) };
+    }
+  });
+  expect(duration).toBeGreaterThan(59);
+  expect(error).toContain('breaks off');
+  expect(heard).toBeGreaterThanOrEqual(20);
+  expect(heard).toBeLessThanOrEqual(30);
+});

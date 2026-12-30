@@ -1,4 +1,5 @@
 /** Puts the audio code and some test helpers on `window.h`, for the Playwright tests. */
+import { AudioBufferSource, BufferTarget, Mp4OutputFormat, Output } from 'mediabunny';
 import { timeAt } from '../../src/audio/curve';
 import { planMix, type MixPlan } from '../../src/audio/plan';
 import { scheduleMix, type Style, type Track } from '../../src/audio/play';
@@ -96,8 +97,12 @@ interface MadeFile {
   bpm?: number;
   /** Whether the app knows where its bars start. */
   known?: boolean;
+  /** The speed the app thinks it has. */
+  grid?: number;
   /** How long it takes to get at the sound, in milliseconds. */
   slow?: number;
+  /** The same in seconds of music, however fast the night is played. */
+  lag?: number;
   /** Reading fails from this moment on. */
   breaks?: number;
 }
@@ -106,6 +111,8 @@ interface Night {
   files: Record<string, MadeFile>;
   queue: { file: string; start?: number; end?: number; choice?: Choice }[];
   seconds: number;
+  /** Milliseconds to wait at each quarter of a second of music, for what is being fetched. */
+  pace?: number;
   /** What the host does, and when. */
   acts?: { at: number; skip?: true; insert?: { file: string; start?: number; end?: number }; remove?: number; clear?: true }[];
 }
@@ -127,9 +134,14 @@ function soundOf({ duration, hz = 0, bpm, breaks = Infinity }: MadeFile, from: n
 }
 
 /** Plays a made-up night with the app's own player, faster than it would sound. */
-async function playNight({ files, queue, seconds, acts = [] }: Night) {
+async function playNight({ files, queue, seconds, acts = [], pace = 4 }: Night) {
   const context = new OfflineAudioContext(2, seconds * RATE, RATE);
-  const wait = (file: MadeFile) => new Promise((done) => setTimeout(done, file.slow ?? 0));
+  let isRunning = false;
+  const wait = async ({ slow = 0, lag = 0 }: MadeFile) => {
+    const from = context.currentTime;
+    await new Promise((done) => setTimeout(done, slow));
+    while (isRunning && context.currentTime < from + lag) await new Promise((done) => setTimeout(done, 1));
+  };
   const sounds: Sounds = {
     read: async (name, from, to) => (await wait(files[name]), soundOf(files[name], from, to)),
     stream: (name, from, size) => {
@@ -138,7 +150,7 @@ async function playNight({ files, queue, seconds, acts = [] }: Night) {
     },
   };
   const lookOf = (name: string): Look | undefined => {
-    const { duration, bpm = 120, known } = files[name];
+    const { duration, grid: said = 120, bpm = said, known } = files[name];
     if (!known) return undefined;
     const grid = { bpm, firstBar: 0 };
     const bars = Math.floor((duration * bpm) / 240);
@@ -189,6 +201,7 @@ async function playNight({ files, queue, seconds, acts = [] }: Night) {
   const on: { at: number; row?: string }[] = [];
 
   await player.start(rows.shift()!);
+  isRunning = true;
   for (let at = 0.25; at < seconds; at += 0.25) {
     void context.suspend(at).then(async () => {
       for (const act of acts.filter((one) => Math.abs(one.at - at) < 0.01)) {
@@ -202,7 +215,7 @@ async function playNight({ files, queue, seconds, acts = [] }: Night) {
       player.tick();
       if (on.at(-1)?.row !== player.on?.title) on.push({ at, row: player.on?.title });
       // Real time passes for whatever is being fetched, a little of it for each moment of music.
-      await new Promise((done) => setTimeout(done, 4));
+      await new Promise((done) => setTimeout(done, pace));
       await context.resume();
     });
   }
@@ -223,7 +236,19 @@ function flaws(buffer: AudioBuffer, from: number, to: number): { silence: number
   return { silence, jump, jumpAt };
 }
 
-const helpers = { playNight, flaws, clicks, clickTimes, tone, peak, planMix, prepareIncoming, scheduleMix, renderMix, timeAt, Repeat, Reader };
+/** A file with a tone in it that says it is `seconds` long, but breaks off halfway, like a download that stopped. */
+async function halfFile(seconds: number): Promise<Blob> {
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
+  const source = new AudioBufferSource({ codec: 'aac', bitrate: 128_000 });
+  output.addAudioTrack(source);
+  await output.start();
+  await source.add(tone(100, seconds, RATE));
+  await output.finalize();
+  const { buffer } = output.target as BufferTarget;
+  return new Blob([buffer!.slice(0, buffer!.byteLength / 2)]);
+}
+
+const helpers = { halfFile, playNight, flaws, clicks, clickTimes, tone, peak, planMix, prepareIncoming, scheduleMix, renderMix, timeAt, Repeat, Reader };
 
 declare global {
   interface Window {
